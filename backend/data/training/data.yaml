@@ -1,0 +1,14 @@
+names:
+  0: Give Way
+  1: Hairpin Bend
+  2: No Entry
+  3: Pedestrian Crossing
+  4: School Ahead
+  5: Speed Breaker
+  6: Speed Limit 50
+  7: Stop
+nc: 8
+path: C:\Users\aswin\Desktop\LMP\backend\data\training
+test: test.txt
+train: train.txt
+val: val.txt

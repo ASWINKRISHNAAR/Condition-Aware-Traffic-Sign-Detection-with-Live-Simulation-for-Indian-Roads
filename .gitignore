@@ -1,0 +1,30 @@
+# Python / Virtual Environments
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+
+# Node / Frontend
+node_modules/
+frontend/dist/
+npm-debug.log*
+
+# Large Datasets & Archives
+MP dataset/
+backend/data/yolo/
+*.zip
+*.tar.gz
+
+# Training Runs & Logs
+backend/runs/
+*.log
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

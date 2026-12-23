@@ -1,0 +1,8 @@
+0 indian_give_way
+1 indian_hairpin_bend
+2 indian_no_entry
+3 indian_pedestrian_crossing
+4 indian_school_ahead
+5 indian_speed_breaker
+6 indian_speed_limit_50
+7 indian_stop_sign
