@@ -28,3 +28,6 @@ backend/runs/
 Thumbs.db
 .vscode/
 .idea/
+
+# Reference PDFs
+REPOT/papers/

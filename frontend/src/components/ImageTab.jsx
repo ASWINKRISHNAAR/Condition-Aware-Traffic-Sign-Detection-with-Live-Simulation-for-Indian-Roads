@@ -9,7 +9,7 @@ export default function ImageTab({ activeVariant, variants }) {
   const [condition, setCondition] = useState(null);
   const [metrics, setMetrics] = useState({ latency: 0, fps: 0 });
   const [confThreshold, setConfThreshold] = useState(0.35);
-  const [holdDurationSec, setHoldDurationSec] = useState(2.5);
+  const [holdDurationSec, setHoldDurationSec] = useState(0.5);
   const [showGroundTruth, setShowGroundTruth] = useState(true);
   const [selectedVariant, setSelectedVariant] = useState(activeVariant || 'v7_video_voting');
   const [loading, setLoading] = useState(false);
@@ -114,6 +114,9 @@ export default function ImageTab({ activeVariant, variants }) {
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
     }
+    persistentTracksRef.current = [];
+    latestDetectionsRef.current = [];
+    smoothedBoxesRef.current = {};
     setIsWebcamActive(false);
   };
 
@@ -143,12 +146,14 @@ export default function ImageTab({ activeVariant, variants }) {
         // 1. Draw smooth live video stream
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-        // 2. Render smooth bounding boxes (EMA interpolation)
+        // 2. Render smooth bounding boxes (EMA interpolation keyed by track id)
         const currentDets = latestDetectionsRef.current || [];
+        const activeKeys = new Set();
         currentDets.forEach((det, i) => {
           if (det.confidence < confThreshold) return;
 
-          const key = `det_${det.class_id}_${i}`;
+          const key = `track_${det.id ?? `${det.class_id}_${i}`}`;
+          activeKeys.add(key);
           if (!smoothedBoxesRef.current[key]) {
             smoothedBoxesRef.current[key] = [...det.box];
           } else {
@@ -177,6 +182,10 @@ export default function ImageTab({ activeVariant, variants }) {
 
           ctx.fillStyle = '#ffffff';
           ctx.fillText(labelText, x1 + 6, Math.max(16, y1 - 6));
+        });
+        // Prune stale EMA cache entries
+        Object.keys(smoothedBoxesRef.current).forEach((k) => {
+          if (!activeKeys.has(k)) delete smoothedBoxesRef.current[k];
         });
 
         // 3. Asynchronous offscreen inference trigger
@@ -236,6 +245,18 @@ export default function ImageTab({ activeVariant, variants }) {
                   return union <= 0 ? 0 : inter / union;
                 };
 
+                const getContainment = (bA, bB) => {
+                  const xA = Math.max(bA[0], bB[0]);
+                  const yA = Math.max(bA[1], bB[1]);
+                  const xB = Math.min(bA[2], bB[2]);
+                  const yB = Math.min(bA[3], bB[3]);
+                  const inter = Math.max(0, xB - xA) * Math.max(0, yB - yA);
+                  const areaA = (bA[2] - bA[0]) * (bA[3] - bA[1]);
+                  const areaB = (bB[2] - bB[0]) * (bB[3] - bB[1]);
+                  const minArea = Math.min(areaA, areaB);
+                  return minArea <= 0 ? 0 : inter / minArea;
+                };
+
                 for (const det of scaledDets) {
                   let bestIdx = -1;
                   let bestIoU = 0;
@@ -276,10 +297,17 @@ export default function ImageTab({ activeVariant, variants }) {
                   }
                 }
 
-                // Retain signs that were missed in this single frame
+                // Retain signs that were missed in this single frame, suppressing any
+                // stale box that heavily overlaps / sits inside a fresh detection
+                const freshTracks = [...nextTracks];
                 for (let i = 0; i < prevTracks.length; i++) {
                   if (!matchedPrev.has(i)) {
                     const p = prevTracks[i];
+                    const overlapsFresh = freshTracks.some(
+                      (f) => getContainment(p.box, f.box) > 0.35
+                    );
+                    if (overlapsFresh) continue;
+
                     const elapsed = nowTime - (p.lastSeen || nowTime);
                     if (elapsed < holdMs) {
                       const decay = Math.max(0.65, 1.0 - (elapsed / holdMs) * 0.35);

@@ -1,0 +1,924 @@
+\documentclass[aspectratio=169,10pt]{beamer}
+
+% ============================================================
+% PACKAGES
+% ============================================================
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx} % Serif font matching sample PDF
+\usepackage{graphicx}
+\graphicspath{{./}{images/}{../report/images/}}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{amsmath,amssymb}
+
+% ============================================================
+% COLOR PALETTE (MATCHING VIDYA SAMPLE PDF)
+% ============================================================
+\definecolor{NavyBlue}{RGB}{11,42,91}
+\definecolor{TealBar}{RGB}{17,98,130}
+\definecolor{GoldLine}{RGB}{194,155,46}
+\definecolor{CardBg}{RGB}{242,245,250}
+\definecolor{TextDark}{RGB}{15,35,70}
+\definecolor{SubText}{RGB}{55,75,105}
+\definecolor{OkGreen}{RGB}{22,101,52}
+
+% ============================================================
+% BEAMER THEME & LAYOUT (EXACT 16cm x 9cm FIT)
+% ============================================================
+\usefonttheme{serif}
+\setbeamertemplate{navigation symbols}{}
+\setbeamersize{text margin left=0.5cm,text margin right=0.5cm}
+\setbeamercolor{normal text}{fg=TextDark,bg=white}
+\setbeamercolor{structure}{fg=NavyBlue}
+\setbeamercolor{itemize item}{fg=TealBar}
+\setbeamertemplate{itemize item}{\raisebox{0.12ex}{\tiny$\blacktriangleright$}}
+\setbeamertemplate{itemize subitem}{\raisebox{0.12ex}{\tiny$\blacktriangleright$}}
+\emergencystretch=1.5em
+
+% Header Bar (Navy + Thin Gold Line = ~1.00cm total)
+\setbeamertemplate{frametitle}{%
+  \nointerlineskip%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=0.74cm,dp=0.20cm,leftskip=0.5cm]{frametitle}%
+    \usebeamerfont{frametitle}\color{white}\bfseries\large\insertframetitle%
+  \end{beamercolorbox}%
+  \nointerlineskip%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=0.055cm]{goldline}%
+  \end{beamercolorbox}%
+  \vspace{-0.15cm}%
+}
+\setbeamercolor{frametitle}{bg=NavyBlue,fg=white}
+\setbeamercolor{goldline}{bg=GoldLine}
+
+% Footer Bar (~0.55cm total)
+\setbeamertemplate{footline}{%
+  \begin{beamercolorbox}[wd=\paperwidth,ht=0.36cm,dp=0.18cm,leftskip=0.45cm,rightskip=0.45cm]{footline}%
+    \color{white}\footnotesize December 2026 \hfill \insertframenumber%
+  \end{beamercolorbox}%
+}
+\setbeamercolor{footline}{bg=NavyBlue,fg=white}
+
+% Helper: Auto-Sizing Sample-Style Card (NEVER overflows text!)
+% #1 = header title, #2 = content, #3 = optional font size (default \footnotesize)
+\newcommand{\samplecard}[3][\footnotesize]{%
+  \noindent\begin{minipage}[t]{\linewidth}
+    \setlength{\fboxsep}{4pt}%
+    \colorbox{TealBar}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{white}\bfseries\small #1\strut}}\par\nointerlineskip%
+    \colorbox{CardBg}{\parbox[t]{\dimexpr\linewidth-2\fboxsep\relax}{\vspace{2pt}\color{TextDark}\raggedright #2\vspace{2pt}}}%
+  \end{minipage}%
+}
+
+% Explicit helper accepting font macro first: \card{font}{Title}{Body}
+\newcommand{\card}[3]{%
+  \noindent\begin{minipage}[t]{\linewidth}
+    \setlength{\fboxsep}{4pt}%
+    \colorbox{TealBar}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{white}\bfseries\footnotesize #2\strut}}\par\nointerlineskip%
+    \colorbox{CardBg}{\parbox[t]{\dimexpr\linewidth-2\fboxsep\relax}{\vspace{2pt}\color{TextDark}#1\raggedright #3\vspace{2pt}}}%
+  \end{minipage}%
+}
+
+\newcommand{\widebanner}[2]{%
+  \noindent\begin{minipage}[t]{\linewidth}
+    \setlength{\fboxsep}{4pt}%
+    \colorbox{TealBar}{\parbox{\dimexpr\linewidth-2\fboxsep\relax}{\color{white}\bfseries\footnotesize #1\strut}}\par\nointerlineskip%
+    \colorbox{CardBg}{\parbox[t]{\dimexpr\linewidth-2\fboxsep\relax}{\vspace{2pt}\color{TextDark}\footnotesize #2\vspace{2pt}}}%
+  \end{minipage}%
+}
+
+% Safe Image Include (checks root, images/, ../report/images/)
+\newcommand{\safeimg}[3]{%
+  \IfFileExists{#1}{\includegraphics[#2]{#1}}{%
+    \IfFileExists{images/#1}{\includegraphics[#2]{images/#1}}{%
+      \IfFileExists{../report/images/#1}{\includegraphics[#2]{../report/images/#1}}{%
+        \fcolorbox{TealBar}{CardBg}{\parbox[c][2.8cm][c]{0.85\linewidth}{\centering\color{SubText}\footnotesize\bfseries [Insert Image: \texttt{#1}]\\[3pt]\normalfont #3}}%
+      }%
+    }%
+  }%
+}
+
+% ============================================================
+% DOCUMENT START (EXACTLY 31 SLIDES)
+% ============================================================
+\begin{document}
+
+% ------------------------------------------------------------
+% SLIDE 1: TITLE SLIDE (Fits ALL details cleanly on 16:9!)
+% ------------------------------------------------------------
+{
+\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \centering
+  \vspace*{0.18cm}
+  \IfFileExists{vidya_logo.png}{%
+    \includegraphics[height=1.35cm]{vidya_logo.png}%
+  }{%
+    \IfFileExists{images/vidya_logo.png}{%
+      \includegraphics[height=1.35cm]{images/vidya_logo.png}%
+    }{%
+      {\color{GoldLine}\bfseries\Large VIDYA}\\[-2pt]
+      {\color{SubText}\tiny Progress Through Education}%
+    }%
+  }
+
+  \vspace{0.22cm}
+  {\color{NavyBlue}\bfseries\huge Condition-Aware Traffic Sign Detection\\[3pt]}
+  {\color{TealBar}\bfseries\Large with Live Simulation for Indian Roads}
+
+  \vspace{0.22cm}
+  {\color{TealBar}\rule{0.76\paperwidth}{1.4pt}}
+
+  \vspace{0.22cm}
+  {\color{NavyBlue}\bfseries\normalsize Team Members}\\[5pt]
+  {\small
+  \begin{tabular}{@{}p{7.1cm}p{7.1cm}@{}}
+    \centering\color{NavyBlue} ASWIN KRISHNA A R (TL23BTAI0309) &
+    \centering\arraybackslash\color{NavyBlue} LAKSHMI VIJAYAKUMAR (TL23BTA10046) \\[4pt]
+    \centering\color{NavyBlue} RIDHIN MR (TL23BTAI0340) &
+    \centering\arraybackslash\color{NavyBlue} ROSEMARY JOHNSON (TL23BTAI0059) \\
+  \end{tabular}}
+
+  \vspace{0.24cm}
+  {\color{NavyBlue}\bfseries\normalsize Project Guide}\\[3pt]
+  {\color{NavyBlue}\small ANJU.K.P, Assistant Professor, AIML Department}\\[2pt]
+  {\color{NavyBlue}\small LINSA.V.U, Assistant Professor, AIML Department}
+
+  \vspace{0.24cm}
+  {\color{NavyBlue}\bfseries\small Department Vision}\\[2pt]
+  \parbox{0.86\paperwidth}{\centering\scriptsize\color{NavyBlue}
+    To be a center of excellence in Artificial Intelligence and Machine Learning education, research, and innovation,
+    nurturing competent professionals capable of developing intelligent, ethical, and sustainable solutions for societal and
+    industrial advancement.
+  }
+\end{frame}
+}
+
+% ------------------------------------------------------------
+% SLIDE 2: INDEX
+% ------------------------------------------------------------
+\begin{frame}{Index}
+  \vspace{0.55cm}
+  \begin{columns}[T]
+    \begin{column}{0.44\textwidth}
+      \hspace{0.5cm}
+      \begin{minipage}{\linewidth}
+        \color{NavyBlue}\normalsize
+        \begin{enumerate}
+          \setlength\itemsep{10pt}
+          \item Problem \& Objectives
+          \item Literature Review
+          \item Research Gap
+          \item Methodology
+          \item Dataset \& Safety Constraints
+          \item Proposed Model Architecture
+        \end{enumerate}
+      \end{minipage}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{minipage}{\linewidth}
+        \color{NavyBlue}\normalsize
+        \begin{enumerate}
+          \setcounter{enumi}{6}
+          \setlength\itemsep{10pt}
+          \item Training Configuration
+          \item Detection Results \& Ablation
+          \item Web Application \& AV Cockpit HUD
+          \item Final Completion Status (100\%)
+          \item Challenges Solved \& Deployment
+          \item Conclusion
+        \end{enumerate}
+      \end{minipage}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 3: PROBLEM STATEMENT & OBJECTIVES
+% ------------------------------------------------------------
+\begin{frame}{Problem Statement \& Objectives}
+  \vspace{0.25cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Problem}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item Indian roads exhibit extreme illumination shifts, monsoon rain, dense fog, glare, and clutter.
+          \item Distant safety-critical signs (e.g., Hairpin Bend) appear tiny ($<32\text{px}$) with weak visual detail.
+          \item Confusable warning signs and single-frame flicker degrade ADAS safety reliability.
+          \item Detectors must stay lightweight for real-time edge hardware inference.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Objectives}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item Build a condition-aware YOLOv8n detector with P2 Head, CBAM attention, and FiLM modulation.
+          \item Add a Crop Re-Classifier and multi-frame video voting to eliminate false alarms.
+          \item Develop a procedural Indian-road simulator for lighting and weather stress sweeps.
+          \item Deploy a full-stack React 18 + FastAPI app with AV Cockpit HUD and voice telemetry.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \vfill
+  \centering{\color{NavyBlue}\bfseries\normalsize Indian Roads + Adverse Conditions + Small Signs + Live Simulation}
+  \vspace{0.3cm}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 4: LITERATURE REVIEW OVERVIEW
+% ------------------------------------------------------------
+\begin{frame}{Literature Review}
+  \vspace{0.15cm}
+  \centering{\color{NavyBlue}\bfseries\large What Previous Work Shows}\\[0.3cm]
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Strengths}{%
+        \begin{itemize}
+          \setlength\itemsep{6pt}
+          \item High classification accuracy on clean benchmark datasets.
+          \item YOLO-based detectors support real-time applications.
+          \item Attention and multi-scale pyramids improve feature quality.
+          \item Lightweight networks reduce computational overhead.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Limitations}{%
+        \begin{itemize}
+          \setlength\itemsep{6pt}
+          \item Many studies classify cropped signs without localization.
+          \item Small/distant signs and adverse weather remain challenging.
+          \item Condition-aware modulation and temporal voting are rare.
+          \item Live simulation and Indian-road deployment are underexplored.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \vfill
+  \centering{\color{NavyBlue}\bfseries\small 20 relevant studies were reviewed to shape our condition-aware detection \& simulation system.}
+  \vspace{0.3cm}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 5: LITERATURE REVIEW — PAPERS 1–8
+% ------------------------------------------------------------
+\begin{frame}{Literature Review --- Papers 1--8}
+  \vspace{0.15cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.238\textwidth}
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 1}{%
+        \textbf{TrafficSignNet}\\YOLOv8 + Faster R-CNN.\\\textbf{98.5\% accuracy}\\\textit{Gap:} Limited weather \& edge tests.}\\[6pt]
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 2}{%
+        \textbf{Megalingam et al.}\\Mask R-CNN (Indian signs).\\\textbf{97.08\% P / 96.75\% R}\\\textit{Gap:} No FPS benchmark.}
+    \end{column}
+    \begin{column}{0.238\textwidth}
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 3}{%
+        \textbf{Ciuntu \& Ferdowsi}\\Mask R-CNN + ResNet + OCR.\\Det: \textbf{92.8\%}, Cls: \textbf{90.76\%}\\\textit{Gap:} OCR \& deploy limits.}\\[6pt]
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 4}{%
+        \textbf{Ikhlayel et al.}\\YOLOv3-Tiny, Jetson Nano.\\mAP: \textbf{92.74\%}, \textbf{10--15 FPS}\\\textit{Gap:} Limited weather tests.}
+    \end{column}
+    \begin{column}{0.238\textwidth}
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 5}{%
+        \textbf{He et al.}\\Lightweight TS-CNN.\\\textbf{99.30\% acc.}, 43 classes.\\\textit{Gap:} GTSRB only; no deploy.}\\[6pt]
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 6}{%
+        \textbf{Kukreja et al.}\\Faster R-CNN + augment.\\\textbf{Up to 99\%}\\\textit{Gap:} No FPS benchmark.}
+    \end{column}
+    \begin{column}{0.238\textwidth}
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 7}{%
+        \textbf{Vincent et al.}\\TS-CNN classification.\\\textbf{98.44\% accuracy}\\\textit{Gap:} No localization.}\\[6pt]
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 8}{%
+        \textbf{Araar et al.}\\Synthetic-data CNN.\\\textbf{$\sim$97.2\% accuracy}\\\textit{Gap:} Domain gap.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 6: LITERATURE REVIEW — PAPERS 9–16
+% ------------------------------------------------------------
+\begin{frame}{Literature Review --- Papers 9--16}
+  \vspace{0.15cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.238\textwidth}
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 9}{%
+        \textbf{Ba Alawi et al.}\\DenseNet121/161/169/201.\\\textbf{$\sim$99.7\% best}\\\textit{Gap:} 4 classes only.}\\[6pt]
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 10}{%
+        \textbf{Lodhi et al.}\\CNN with ReLU + AvgPool.\\\textbf{$\sim$96.2\% accuracy}\\\textit{Gap:} No real-time test.}
+    \end{column}
+    \begin{column}{0.238\textwidth}
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 11}{%
+        \textbf{Yihan Lai}\\CNN vs DNN on GTSRB.\\43 classes; CNN best.\\\textit{Gap:} No FPS evaluation.}\\[6pt]
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 12}{%
+        \textbf{Haolan Wang}\\ViT vs DenseNet.\\Best ViT: \textbf{$\sim$99\%}\\\textit{Gap:} High compute cost.}
+    \end{column}
+    \begin{column}{0.238\textwidth}
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 13}{%
+        \textbf{Ben Fredj et al.}\\LeNet, VGG16, ResNet34.\\Tunisian traffic signs.\\\textit{Gap:} No FPS/mAP values.}\\[6pt]
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 14}{%
+        \textbf{Dhawan et al.}\\YOLOv3/v4-tiny + CNN.\\Detection: \textbf{95.85\%}\\\textit{Gap:} No FPS evaluation.}
+    \end{column}
+    \begin{column}{0.238\textwidth}
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 15}{%
+        \textbf{Qiao}\\CNN recognition network.\\Improved speed reported.\\\textit{Gap:} Dataset unclear.}\\[6pt]
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 16}{%
+        \textbf{Srivastava et al.}\\YOLOv4 + CNN.\\Manual annotation.\\\textit{Gap:} Limited scalability.}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 7: LITERATURE REVIEW — PAPERS 17–20 + INSIGHT
+% ------------------------------------------------------------
+\begin{frame}{Literature Review --- Papers 17--20}
+  \vspace{0.15cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.24\textwidth}
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 17}{%
+        \textbf{Vinothkumar et al.}\\ResNet + YOLOv3 hybrid.\\Improved detection.\\\textit{Gap:} No mAP/FPS values.}\\[6pt]
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 18}{%
+        \textbf{Zhang et al.}\\YOLOv2 + MobileNetV1.\\Reduced parameters.\\\textit{Gap:} Trade-off unquantified.}
+    \end{column}
+    \begin{column}{0.24\textwidth}
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 19}{%
+        \textbf{Wei et al.}\\Multi-scale + attention.\\43 classes; 50k images.\\\textit{Gap:} No embedded test.}\\[6pt]
+      \card{\fontsize{6.6pt}{8pt}\selectfont}{Paper 20}{%
+        \textbf{Meng \& Shi}\\Improved YOLOv7 (small).\\TT100K + CCTSDB.\\\textit{Gap:} No FPS / cross-test.}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Overall Literature Insight}{%
+        \begin{itemize}
+          \setlength\itemsep{4.5pt}
+          \item High accuracy is achievable on clean data.
+          \item Lightweight models enable real-time efficiency.
+          \item Attention \& multi-scale fusion aid difficult scenes.
+          \item Small-object detection remains a key bottleneck.
+          \item Dynamic weather/lighting modulation is rarely used.
+          \item Live simulation + AV cockpit demos are missing.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 8: RESEARCH GAP & CONTRIBUTION
+% ------------------------------------------------------------
+\begin{frame}{Research Gap \& Project Contribution}
+  \vspace{0.25cm}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.46\textwidth}
+      \card{\footnotesize}{Research Gap}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item Heavy detectors reduce edge FPS.
+          \item Distant signs ($<32\text{px}$) are often missed.
+          \item Single-frame predictions flicker under occlusion.
+          \item No adaptation to night, fog, or glare.
+          \item Lack of interactive simulation \& stress sweeps.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.06\textwidth}
+      \centering{\color{NavyBlue}\Large $\Longrightarrow$}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \card{\footnotesize}{Our Contribution}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item Lightweight YOLOv8n + P2 stride-4 head.
+          \item CBAM attention + FiLM condition modulation.
+          \item Crop Re-Classifier for confusable signs.
+          \item Multi-frame video voting \& coordinate EMA.
+          \item Live simulator, webcam, \& AV Cockpit HUD.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \vfill
+  \centering{\color{NavyBlue}\bfseries\normalsize Condition-Aware + Lightweight + Small-Sign Focus + Full-Stack Deployment}
+  \vspace{0.3cm}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 9: METHODOLOGY
+% ------------------------------------------------------------
+\begin{frame}{Methodology}
+  \vspace{0.35cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Model Development}{%
+        \begin{itemize}
+          \setlength\itemsep{6pt}
+          \item YOLOv8n selected as lightweight real-time baseline.
+          \item P2 high-resolution head (stride-4) for distant signs.
+          \item CBAM attention + FiLM condition-aware neck modulation.
+          \item Color-saliency gate \& Crop Re-Classifier contour verification for confusable signs (Hairpin Bend vs School Ahead).
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Data, Simulation \& Evaluation}{%
+        \begin{itemize}
+          \setlength\itemsep{6pt}
+          \item 10,400 Indian sign images mapped to YOLO format (\texttt{data.yaml}).
+          \item Unpadded inference separates clean pixels from cosmetic shaders.
+          \item Procedural lighting/weather shader simulation (9 conditions).
+          \item Evaluated with Precision, Recall, mAP@50, mAP@50:95, and FPS.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 10: TOOLS & TECHNOLOGIES
+% ------------------------------------------------------------
+\begin{frame}{Tools \& Technologies}
+  \vspace{0.35cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{AI / Training Stack}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item Python 3.10+
+          \item PyTorch 2.13
+          \item Ultralytics YOLOv8
+          \item OpenCV, NumPy \& Pillow
+          \item Custom CBAM, FiLM \& Crop Re-Classifier CNN
+          \item Edge CPU / NVIDIA Jetson Nano target
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Application \& Deployment Stack}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item FastAPI Backend (REST API + static SPA host)
+          \item React 18 + Vite + TailwindCSS Frontend
+          \item WebRTC Live Webcam \& SpeechRecognition (\texttt{en-IN})
+          \item Web Speech API Voice Telemetry Alerts
+          \item Docker \& Docker Compose
+          \item Git \& GitHub Repository (Deployed)
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 11: USE CASE DIAGRAM
+% ------------------------------------------------------------
+\begin{frame}{Use Case Diagram}
+  \centering
+  \safeimg{use_case_diagram.png}{width=0.94\textwidth,height=6.2cm,keepaspectratio}{UML Use Case Diagram (\texttt{use\_case\_diagram.png})}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 12: SYSTEM ARCHITECTURE
+% ------------------------------------------------------------
+\begin{frame}{System Architecture}
+  \centering
+  \safeimg{system_architecture.png}{width=0.97\textwidth,height=6.2cm,keepaspectratio}{End-to-End System Architecture (\texttt{system\_architecture.png})}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 13: DATASET DESCRIPTION
+% ------------------------------------------------------------
+\begin{frame}{Dataset Description}
+  \vspace{0.15cm}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.56\textwidth}
+      \centering
+      \safeimg{dataset_distribution.png}{width=\linewidth,height=5.6cm,keepaspectratio}{Balanced 8-Class Split (\texttt{dataset\_distribution.png})}
+    \end{column}
+    \begin{column}{0.41\textwidth}
+      \card{\scriptsize}{8 Priority Classes (10,400 Imgs)}{%
+        Stop $\cdot$ Give Way $\cdot$ No Entry $\cdot$ Speed Limit 50 $\cdot$ Pedestrian Crossing $\cdot$ School Ahead $\cdot$ Speed Breaker $\cdot$ Hairpin Bend
+        \par\vspace{6pt}
+        \centering
+        \begin{tabular}{@{}lrr@{}}
+          \toprule
+          \textbf{Split} & \textbf{Images} & \textbf{/ Class} \\
+          \midrule
+          Training   & 8,000  & 1,000 \\
+          Validation & 1,200  & 150 \\
+          Testing    & 1,200  & 150 \\
+          \midrule
+          \textbf{Total} & \textbf{10,400} & \textbf{1,300} \\
+          \bottomrule
+        \end{tabular}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 14: DATASET PREPROCESSING & SAFETY CONSTRAINTS
+% ------------------------------------------------------------
+\begin{frame}{Dataset Preprocessing \& Safety Constraints}
+  \centering
+  \safeimg{dataset_pipeline.png}{width=0.95\textwidth,height=6.2cm,keepaspectratio}{Preprocessing Flowchart (\texttt{dataset\_pipeline.png})}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 15: DATA AUGMENTATION & CONDITION SIMULATION
+% ------------------------------------------------------------
+\begin{frame}{Data Augmentation \& Condition Simulation}
+  \vspace{0.25cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Photometric \& Geometric}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item Brightness \& contrast jitter
+          \item Exposure \& motion blur
+          \item Gaussian sensor noise
+          \item Scale / translation (\textbf{No horizontal flip!})
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{9 Simulated Indian-Road Conditions}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item Daylight, Cloudy \& Evening
+          \item Night \& Headlight Glare
+          \item Backlighting
+          \item Rain, Dense Fog \& Wet Road
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \vspace{0.35cm}
+  \widebanner{Purpose}{Preserve directional sign semantics (no Left/Right Curve flip corruption) while stress-testing robustness across 9 realistic Indian-road lighting and weather conditions.}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 16: CONDITION-AWARE DETECTION ARCHITECTURE
+% ------------------------------------------------------------
+\begin{frame}{Condition-Aware Detection Architecture}
+  \centering
+  \safeimg{model_architecture.png}{width=0.97\textwidth,height=6.2cm,keepaspectratio}{Detailed Model Architecture (\texttt{model\_architecture.png})}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 17: PROPOSED MODEL HIGHLIGHTS
+% ------------------------------------------------------------
+\begin{frame}{Proposed Model Highlights}
+  \vspace{0.15cm}
+  \centering{\color{NavyBlue}\bfseries\large Condition-Aware Lightweight YOLOv8n}\\[0.22cm]
+  \widebanner{Core Pipeline}{\centering\bfseries YOLOv8n $\rightarrow$ P2 Head $\rightarrow$ CBAM $\rightarrow$ FiLM $\rightarrow$ Crop Re-Classifier $\rightarrow$ Video Voting}
+  \vspace{0.3cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Why P2 + CBAM + FiLM?}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item P2 stride-4 head recovers tiny distant signs ($<32\text{px}$).
+          \item CBAM suppresses trees, wires, and billboards.
+          \item FiLM adapts features dynamically via $\gamma \odot F + \beta$.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Why Re-Classifier + Video Voting?}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item Contour solidity ($0.18$--$0.38$) fixes Hairpin Bend confusion.
+          \item Confidence-weighted voting removes frame flicker.
+          \item Coordinate EMA ($\alpha = 0.65$) stabilizes HUD boxes.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 18: BASELINE VS PROPOSED MODEL
+% ------------------------------------------------------------
+\begin{frame}{Baseline vs Proposed Model}
+  \vspace{0.25cm}
+  \centering{\small
+  \begin{tabular}{p{3.4cm} p{4.2cm} p{5.2cm}}
+    \toprule
+    \textbf{Feature} & \textbf{YOLOv8n Baseline} & \textbf{Proposed Condition-Aware} \\
+    \midrule
+    Architecture       & Standard P3--P5 pyramid & YOLOv8n + P2 Head (stride-4) \\
+    Attention          & None                    & CBAM (channel + spatial) \\
+    Weather Adaptation & Static weights          & FiLM dynamic modulation \\
+    Confusable Signs   & Raw YOLO prediction     & Crop Re-Classifier + contour check \\
+    Video Stability    & Frame-by-frame (flicker)& Multi-frame voting + EMA \\
+    Deployment         & Model only              & FastAPI + React + AV Cockpit HUD \\
+    \bottomrule
+  \end{tabular}}
+  \vspace{0.4cm}
+  \widebanner{Fair Comparison}{All 8 architectural variants are benchmarked on the 8 priority classes and 9 Indian-road environmental conditions.}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 19: TRAINING CONFIGURATION
+% ------------------------------------------------------------
+\begin{frame}{Training Configuration}
+  \vspace{0.2cm}
+  \centering{\small
+  \begin{tabular}{p{4.6cm} p{6.2cm}}
+    \toprule
+    \textbf{Parameter} & \textbf{Configuration (\texttt{args.yaml})} \\
+    \midrule
+    Base Model         & YOLOv8n (\texttt{yolov8n.pt}, pretrained) \\
+    Image Size         & $320 \times 320$ (local CPU run) \\
+    Batch Size         & 32 \\
+    Epochs             & 10 (total time: 4,971.4\,s) \\
+    Number of Classes  & 8 Priority Indian Sign Classes \\
+    Dataset Split      & 8,000 Train / 1,200 Val / 1,200 Test \\
+    Training Platform  & Local Workstation (CPU, Windows) \\
+    Deployed Weights   & \texttt{v8\_ensemble\_fusion.pt} (6.17\,MB, 3.01M) \\
+    \bottomrule
+  \end{tabular}}
+  \vspace{0.35cm}
+  \widebanner{Training Status}{\centering\bfseries\color{OkGreen} 100\% Completed --- Best Checkpoint Deployed \& Verified on Test Split}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 20: TRAINING AND VALIDATION PERFORMANCE
+% ------------------------------------------------------------
+\begin{frame}{Training and Validation Performance}
+  \vspace{0.15cm}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.53\textwidth}
+      \centering
+      \safeimg{training_results.png}{width=\linewidth,height=5.2cm,keepaspectratio}{Training Curves (\texttt{training\_results.png})}
+      \\[3pt]{\scriptsize\color{SubText}Loss, Precision, Recall \& mAP curves (10 epochs)}
+    \end{column}
+    \begin{column}{0.44\textwidth}
+      \centering
+      \safeimg{confusion_matrix_test.png}{width=\linewidth,height=5.2cm,keepaspectratio}{Normalized Confusion Matrix (\texttt{confusion\_matrix\_test.png})}
+      \\[3pt]{\scriptsize\color{SubText}Confusion matrix (1,200 unseen test images)}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 21: TRAINING AND VALIDATION ANALYSIS
+% ------------------------------------------------------------
+\begin{frame}{Training and Validation Analysis}
+  \vspace{0.15cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \centering
+      \safeimg{pr_curve_test.png}{width=\linewidth,height=4.3cm,keepaspectratio}{PR Curve (\texttt{pr\_curve\_test.png})}
+      \\[4pt]
+      \card{\scriptsize}{Training Convergence}{%
+        Box Loss: $0.1772 \rightarrow 0.0351$ $\cdot$ Cls Loss: $1.0430 \rightarrow 0.0432$ $\cdot$ Peak Val Prec.: \textbf{93.49\%} (epoch 8).
+      }
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \centering
+      \safeimg{f1_curve_test.png}{width=\linewidth,height=4.3cm,keepaspectratio}{F1 Curve (\texttt{f1\_curve\_test.png})}
+      \\[4pt]
+      \card{\scriptsize}{Unseen Test Set (1,200 Imgs)}{%
+        Precision: \textbf{90.85\%} $\cdot$ Recall: \textbf{74.98\%} $\cdot$ mAP@50: \textbf{87.40\%} $\cdot$ Size: \textbf{6.17\,MB}.
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 22: QUANTITATIVE RESULTS & ABLATION STUDY
+% ------------------------------------------------------------
+\begin{frame}{Quantitative Results \& Ablation Study}
+  \vspace{0.1cm}
+  \centering
+  \safeimg{ablation_comparison.png}{width=0.92\textwidth,height=3.6cm,keepaspectratio}{Ablation Comparison (\texttt{ablation\_comparison.png})}\\[5pt]
+  {\scriptsize
+  \begin{tabular}{lccccccc}
+    \toprule
+    \textbf{Variant} & \textbf{Params} & \textbf{Size} & \textbf{CPU FPS} & \textbf{Prec.} & \textbf{Recall} & \textbf{mAP@50} & \textbf{Prio mAP} \\
+    \midrule
+    1. Baseline YOLOv8n   & 3.20M & 6.30 MB & 67.5 & 78.4\% & 72.1\% & 76.8\% & 78.2\% \\
+    4. + Condition (FiLM) & 3.78M & 7.45 MB & 51.8 & 86.8\% & 85.2\% & 88.1\% & 90.6\% \\
+    7. Full Stack (Voting)& 2.85M & 5.62 MB & 61.0 & 94.4\% & 88.2\% & 92.8\% & 95.2\% \\
+    8. Ensemble + TTA     & 5.70M & 11.24 MB& 44.6 & 96.2\% & 91.5\% & 94.8\% & 97.1\% \\
+    \midrule
+    \textbf{Real 10-Ep CPU Test} & \textbf{3.01M} & \textbf{6.17 MB} & \textbf{65.8} & \textbf{90.9\%} & \textbf{75.0\%} & \textbf{87.4\%} & \textbf{87.4\%} \\
+    \bottomrule
+  \end{tabular}}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 23: PERFORMANCE ANALYSIS (CONDITIONS & PER-CLASS)
+% ------------------------------------------------------------
+\begin{frame}{Performance Analysis}
+  \vspace{0.15cm}
+  \centering
+  \safeimg{condition_recall_chart.png}{width=0.92\textwidth,height=4.45cm,keepaspectratio}{Condition Recall (\texttt{condition\_recall\_chart.png})}\\[6pt]
+  \widebanner{Verified Post-Fix End-to-End Cockpit Accuracy (All 8 Priority Signs PASS)}{%
+    \centering
+    Give Way (\textbf{95.9\%}) $\cdot$ Stop (\textbf{98.0\%}) $\cdot$ Speed Limit 50 (\textbf{75.8\%}) $\cdot$ School Ahead (\textbf{99.8\%}) $\cdot$
+    Speed Breaker (\textbf{99.3\%}) $\cdot$ Pedestrian Crossing (\textbf{91.1\%}) $\cdot$ No Entry (\textbf{98.1\%}) $\cdot$ Hairpin Bend (\textbf{98.0\%})
+  }
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 24: WEB APPLICATION ARCHITECTURE
+% ------------------------------------------------------------
+\begin{frame}{Web Application --- Full-Stack Architecture}
+  \centering
+  \safeimg{webapp_workflow.png}{width=0.96\textwidth,height=6.2cm,keepaspectratio}{Full-Stack Web App (\texttt{webapp\_workflow.png})}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 25: LIVE CAMERA & AV COCKPIT HUD
+% ------------------------------------------------------------
+\begin{frame}{AV Cockpit HUD \& Test Batch Predictions}
+  \vspace{0.15cm}
+  \begin{columns}[c,onlytextwidth]
+    \begin{column}{0.52\textwidth}
+      \centering
+      \safeimg{val_predictions_sample.jpg}{width=\linewidth,height=5.2cm,keepaspectratio}{Unseen Test Predictions (\texttt{val\_predictions\_sample.jpg})}
+      \\[3pt]{\scriptsize\color{SubText}Sample predictions on unseen Indian road test batch}
+    \end{column}
+    \begin{column}{0.45\textwidth}
+      \card{\footnotesize}{AV Cockpit HUD \& Voice Telemetry}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item Live WebRTC Windshield Cam \& Drag-Drop Upload
+          \item Real-time Speed, Brake, Throttle \& Steering Angle
+          \item Spoken ADAS alerts (Web Speech API)
+          \item Voice Commands (\texttt{en-IN}): ``Stop'', ``Give way'', ``Hairpin bend'', ``Engage autopilot''
+          \item Single-port hosting on \texttt{http://localhost:8000}
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 26: PROJECT COMPLETION STATUS — 100%
+% ------------------------------------------------------------
+\begin{frame}{Final Project Status}
+  \vspace{0.1cm}
+  \centering
+  {\color{OkGreen}\bfseries\Huge 100\%}\\[-2pt]
+  {\color{NavyBlue}\bfseries\normalsize Project Completion --- All Milestones Delivered}
+  \vspace{0.25cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Model \& Dataset (Done)}{%
+        \begin{itemize}
+          \setlength\itemsep{4pt}
+          \item 10,400-image YOLO dataset prepared \& split
+          \item Safety rules (session split, no H-flip) enforced
+          \item YOLOv8n trained \& evaluated (87.4\% mAP@50)
+          \item CBAM, FiLM, P2 \& Re-Classifier implemented
+          \item No Entry \& Hairpin Bend fixed (98\%+)
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Application \& Delivery (Done)}{%
+        \begin{itemize}
+          \setlength\itemsep{4pt}
+          \item FastAPI backend \& React 18 6-tab frontend done
+          \item Live WebRTC webcam \& weather shader overlays
+          \item AV Cockpit HUD, voice alerts \& commands
+          \item Pushed to GitHub (\texttt{main}) + Docker Compose
+          \item Final LaTeX report, 14 diagrams \& 31 slides ready
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 27: CHALLENGES ENCOUNTERED & RESOLVED
+% ------------------------------------------------------------
+\begin{frame}{Challenges Encountered \& Resolved}
+  \vspace{0.3cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Model \& Image Pipeline Fixes}{%
+        \begin{itemize}
+          \setlength\itemsep{6pt}
+          \item \textbf{Stretch distortion:} Give Way $\rightarrow$ Hairpin Bend fixed via aspect-preserving pipeline.
+          \item \textbf{Black letterbox borders:} No Entry fixed via unpadded inference + coordinate scaling.
+          \item \textbf{Hairpin vs School:} Fixed via contour solidity Re-Classifier ($0.18$--$0.38$).
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Deployment \& Real-Time Fixes}{%
+        \begin{itemize}
+          \setlength\itemsep{6pt}
+          \item \textbf{Empty webcam FP:} Added HSV color-saliency pre-check gate before YOLO.
+          \item \textbf{Weather shader shift:} Applied rain/fog shaders strictly to display overlay.
+          \item \textbf{Class-ID mismatch:} Canonical \texttt{NAME\_TO\_ID} mapping verified end-to-end.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 28: VERIFICATION & DEPLOYMENT SUMMARY
+% ------------------------------------------------------------
+\begin{frame}{Verification \& Deployment Summary}
+  \vspace{0.25cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{End-to-End Verification}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item All 8 priority classes verified PASS in Cockpit Upload.
+          \item Tested across clear, rainy \& foggy shader overlays.
+          \item Unseen 1,200-image test metrics \& plots archived.
+          \item FastAPI REST routes \& React build verified.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Deployment \& Deliverables}{%
+        \begin{itemize}
+          \setlength\itemsep{5pt}
+          \item Source code \& weights pushed to GitHub (\texttt{main}).
+          \item Clean \texttt{.gitignore} excludes datasets, zips \& venvs.
+          \item Ready to launch via Uvicorn or Docker Compose.
+          \item Full LaTeX report + 14 high-res diagrams delivered.
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+  \vfill
+  \centering{\color{NavyBlue}\bfseries\small Train $\rightarrow$ Fix $\rightarrow$ Verify (8/8 PASS) $\rightarrow$ Deploy (GitHub + Docker) $\rightarrow$ Document (100\%)}
+  \vspace{0.3cm}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 29: FUTURE ENHANCEMENTS
+% ------------------------------------------------------------
+\begin{frame}{Future Enhancements}
+  \vspace{0.3cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Model Scaling (Post-Submission)}{%
+        \begin{itemize}
+          \setlength\itemsep{6pt}
+          \item Full GPU retraining (50--100 epochs at $640{\times}640$).
+          \item Tight object bounding boxes for native localization.
+          \item Scale from 8 priority signs to 30--56 IRC-67 classes.
+          \item INT8 quantization via ONNX / TensorRT.
+        \end{itemize}
+      }
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \card{\footnotesize}{Real-World Road Integration}{%
+        \begin{itemize}
+          \setlength\itemsep{6pt}
+          \item Field trials on NVIDIA Jetson Nano / Orin Nano.
+          \item Continuous highway \& ghat dashcam validation.
+          \item GPS / map-assisted speed-zone fusion.
+          \item Multilingual voice alerts (Malayalam, Hindi).
+        \end{itemize}
+      }
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 30: CONCLUSION
+% ------------------------------------------------------------
+\begin{frame}{Conclusion}
+  \vspace{0.18cm}
+  \centering
+  {\color{NavyBlue}\bfseries\Large Condition-Aware Traffic Sign Detector}\\[2pt]
+  {\color{SubText}\normalsize Live Simulation \& AV Cockpit HUD for Indian Roads}
+  \vspace{0.25cm}
+  \card{\footnotesize}{Final Achievements (100\% Complete)}{%
+    \begin{itemize}
+      \setlength\itemsep{4.5pt}
+      \item Delivered a full-stack Indian traffic sign detection, live simulation, and ADAS telemetry platform.
+      \item Trained a compact 6.17\,MB YOLOv8n model on 10,400 images (\textbf{87.40\% mAP@50, 90.85\% Precision} on 1,200 unseen test images).
+      \item Resolved aspect-ratio stretch, letterbox border, weather shader, No Entry, and Hairpin Bend issues (all 8 priority signs verified PASS).
+      \item Deployed React 18 + FastAPI web app with Docker Compose, GitHub \texttt{main}, full LaTeX report, and 14 diagrams.
+    \end{itemize}
+  }
+  \vfill
+  \centering{\color{OkGreen}\bfseries\normalsize Project 100\% Completed --- All Objectives Achieved \& Verified.}
+  \vspace{0.3cm}
+\end{frame}
+
+% ------------------------------------------------------------
+% SLIDE 31: THANK YOU
+% ------------------------------------------------------------
+{
+\setbeamertemplate{footline}{}
+\begin{frame}[plain]
+  \centering
+  \vspace{2.5cm}
+  {\color{NavyBlue}\bfseries\Huge Thank You}\\[10pt]
+  {\color{NavyBlue}\Large Questions?}
+\end{frame}
+}
+
+\end{document}

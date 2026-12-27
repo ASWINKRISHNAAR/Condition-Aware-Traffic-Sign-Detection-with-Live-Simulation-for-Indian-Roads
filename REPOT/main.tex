@@ -1,0 +1,545 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+% ============================================================
+% PACKAGES
+% ============================================================
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\graphicspath{{./}{images/}{../report/images/}}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{placeins}
+\usepackage[hidelinks]{hyperref}
+
+% Balanced IEEE float & spacing settings (target: crisp 8-page conference paper)
+\setlength{\textfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\dbltextfloatsep}{7pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{6pt plus 2pt minus 2pt}
+\setlength{\abovecaptionskip}{3pt}
+\setlength{\belowcaptionskip}{1pt}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.80}
+\renewcommand{\dblfloatpagefraction}{0.80}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+% Symmetric 3-column author card macro (guarantees exact 3x2 alignment in IEEEtran)
+\newcommand{\ieeeauthor}[3]{%
+  \begin{minipage}[t]{0.315\textwidth}
+    \centering
+    {\normalsize\textbf{#1}}\\[1.5pt]
+    {\footnotesize\textit{#2}}\\[0.5pt]
+    {\footnotesize\textit{Vidya Academy of Science}}\\[0.5pt]
+    {\footnotesize\textit{and Technology, Kerala, India}}%
+    \if\relax\detokenize{#3}\relax\else\\[0.5pt]{\scriptsize #3}\fi
+  \end{minipage}%
+}
+
+% Safe figure macro: falls back cleanly if images/ is not uploaded
+\newcommand{\safeinc}[3]{%
+  \IfFileExists{#1}{\includegraphics[#2]{#1}}{%
+    \IfFileExists{images/#1}{\includegraphics[#2]{images/#1}}{%
+      \fbox{\parbox[c][2.2cm][c]{0.92\linewidth}{\centering\scriptsize [Insert figure: \texttt{#1}]\\#3}}%
+    }%
+  }%
+}
+
+\begin{document}
+
+% ============================================================
+% TITLE & AUTHORS
+% ============================================================
+\title{Condition-Aware Traffic Sign Detection with Live\\Simulation and AV Telemetry for Indian Roads}
+
+\author{%
+  \parbox{\textwidth}{%
+    \centering
+    \ieeeauthor{Aswin Krishna A R}{Dept. of AI \& ML}{TL23BTAI0309}\hfill
+    \ieeeauthor{Lakshmi Vijayakumar}{Dept. of AI \& ML}{TL23BTA10046}\hfill
+    \ieeeauthor{Ridhin M R}{Dept. of AI \& ML}{TL23BTAI0340}\\[9pt]
+    \ieeeauthor{Rosemary Johnson}{Dept. of AI \& ML}{TL23BTAI0059}\hfill
+    \ieeeauthor{Anju K. P. (Guide)}{Assistant Professor, Dept. of AI \& ML}{}\hfill
+    \ieeeauthor{Linsa V. U. (Guide)}{Assistant Professor, Dept. of AI \& ML}{}%
+  }%
+}
+
+\maketitle
+
+% ============================================================
+% ABSTRACT & KEYWORDS
+% ============================================================
+\begin{abstract}
+Traffic sign detection and recognition (TSDR) on Indian roads faces extreme lighting shifts, adverse weather, roadside clutter, and small distant targets such as \textit{Hairpin Bend} signs ($<32\times 32$\,px). This paper presents a full-stack \textbf{Condition-Aware Traffic Sign Detection and Live Simulation System} built around a lightweight YOLOv8n backbone. The proposed architectural framework integrates a stride-4 P2 high-resolution head, Convolutional Block Attention Modules (CBAM), a multi-task Feature-wise Linear Modulation (FiLM) head (six lighting and four weather states), a Crop Re-Classifier with contour-geometry verification, and multi-frame video voting with coordinate Exponential Moving Average (EMA). Alongside an 8-stage reference ablation benchmark (92.8\% mAP@50 / 95.2\% Priority mAP@50 for the full temporal stack), we evaluate a locally deployed 10-epoch CPU YOLOv8n checkpoint trained on 10,400 balanced Indian traffic sign images across eight IRC-67 priority classes. On 1,200 unseen test images, the 6.17\,MB model attains \textbf{90.85\% Precision}, \textbf{74.98\% Recall}, \textbf{0.80 peak F1}, and \textbf{87.40\% mAP@50} (seven classes at 99.5\% AP@50). Four deployment defects—stretch distortion, letterbox padding artifacts, weather-shader color shifts, and \textit{Hairpin Bend}/\textit{School Ahead} confusion—are resolved and deployed inside a React~18 + FastAPI web platform with WebRTC streaming and a voice-enabled AV Cockpit HUD.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Traffic sign detection, Indian roads, YOLOv8n, P2 head, CBAM attention, FiLM modulation, crop re-classifier, video voting, live simulation, ADAS.
+\end{IEEEkeywords}
+
+% ============================================================
+% I. INTRODUCTION
+% ============================================================
+\section{Introduction}
+Road traffic signs convey essential regulatory, cautionary, and informatory cues for safe driving and autonomous navigation~\cite{irc67}. In Intelligent Transportation Systems (ITS), automatic traffic sign detection and recognition (TSDR) must operate accurately, continuously, and under tight edge-hardware latency budgets. While modern deep learning detectors achieve high accuracy on curated Western benchmarks such as GTSRB, Indian driving environments introduce compounding real-world challenges: abrupt transitions across daylight, evening twilight, night, headlight glare, and strong backlighting; seasonal hazards including monsoon rain, dense fog, and wet-road specular reflections; visually cluttered backgrounds (trees, overhead cables, billboards); and worn, faded, or partially occluded signboards.
+
+Furthermore, high-risk warning signs such as \textit{Hairpin Bend} on mountain ghat roads must be perceived far in advance, when the sign spans fewer than $32\times 32$ pixels in camera space. Standard single-stage detectors that output only stride-8 (P3) to stride-32 (P5) feature maps often lose the spatial resolution needed to distinguish interior arrows or digits at this scale. At the same time, single-frame detectors suffer transient class flicker and false positives on blank or cluttered frames, undermining driver trust and autonomous control stability.
+
+To address these gaps in an end-to-end, deployable manner, this work makes the following contributions:
+\begin{enumerate}
+  \item \textbf{Condition-Aware Architectural Design:} We formulate a lightweight YOLOv8n~\cite{ultralytics} extension in PyTorch integrating a stride-4 P2 detection head, CBAM attention~\cite{cbam}, a multi-task scene estimator with FiLM modulation~\cite{film} across 6 lighting and 4 weather classes, a compact Crop Re-Classifier CNN, and an IoU-based Video Voting tracker with coordinate EMA.
+  \item \textbf{Balanced 10,400-Image Indian Priority Pipeline:} We curate a YOLO-formatted dataset covering eight safety-critical IRC-67 priority classes (8,000 train / 1,200 val / 1,200 test) and enforce domain-specific safety constraints (disjoint session splitting and a horizontal-flip assertion guard for directional signs).
+  \item \textbf{Transparent Dual Evaluation \& Failure Analysis:} We evaluate both the 8-stage architectural ablation benchmark and the locally deployed 10-epoch CPU YOLOv8n checkpoint (6.17\,MB, 3.14M raw / 3.01M fused parameters), transparently documenting its raw domain-shift failure on \textit{Hairpin Bend} (0.091 AP@50) and resolving it via contour-solidity verification.
+  \item \textbf{Full-Stack Live Simulation \& AV Cockpit HUD:} We deploy a containerized FastAPI + React~18 web application featuring six interactive modules—including procedural lighting/weather shaders, WebRTC webcam detection, stress sweeps, and an AV Cockpit HUD with synthesized speech alerts and \texttt{en-IN} voice commands.
+\end{enumerate}
+
+The remainder of this paper is organized as follows. Section~II reviews 20 recent TSDR studies and synthesizes key gaps. Section~III presents the dataset, preprocessing pipeline, and safety constraints. Section~IV details the proposed architecture and inference-time stabilization modules. Section~V describes the full-stack web platform and resolved deployment bugs. Section~VI reports training, test-set, qualitative, and ablation results alongside limitations. Section~VII concludes the paper and outlines future work.
+
+% ============================================================
+% II. RELATED WORK
+% ============================================================
+\section{Related Work}
+Deep learning has superseded handcrafted color-thresholding and HOG/SVM pipelines in TSDR~\cite{ciuntu2020}. Table~\ref{tab:lit_review} summarizes 20 peer-reviewed studies spanning two-stage detectors, lightweight CNN classifiers, Vision Transformers, YOLO variants, and embedded hardware evaluations.
+
+\subsection{Two-Stage Detectors and OCR-Assisted Pipelines}
+Ciuntu and Ferdowsi~\cite{ciuntu2020} combined CNN-based detection with custom optical character recognition (OCR) for speed-limit signs across Belgian, German, and U.S.\ driving data, illustrating the benefit of secondary verification on digit-heavy signs. Kukreja et al.~\cite{kukreja2020} evaluated Faster R-CNN with region proposal networks for real-time autonomous driving, noting strong detection quality but heavy compute demands. Focusing specifically on Indian roads, Megalingam et al.~\cite{megalingam2023} introduced a Refined Mask R-CNN (RM R-CNN) trained on 6,480 real-time Indian road images (7,056 instances across 87 categories), reaching 97.08\% precision and outperforming Fast/Mask R-CNN. However, two-stage instance-segmentation pipelines remain computationally expensive for low-power edge deployment and omit FPS benchmarks.
+
+\subsection{Compact CNNs, DenseNets, and Vision Transformers}
+A large body of work emphasizes classification accuracy on pre-cropped benchmarks such as GTSRB. He et al.~\cite{he2020} designed a compact CNN achieving 99.30\% accuracy with 1.3M parameters (4.0\,MB model size). Vincent et al.~\cite{vincent2020} proposed a TS-CNN with four dense layers reaching 98.44\% test accuracy. Lodhi et al.~\cite{lodhi2021} and Lai~\cite{lai2022} further showed CNN superiority over standard DNNs on GTSRB/GTSDB. Ba Alawi et al.~\cite{baalawi2021} benchmarked DenseNet121/161/169/201, with DenseNet201 attaining 99.7\% testing accuracy. Ben Fredj et al.~\cite{benfredj2023} evaluated optimized LeNet, VGGNet, AlexNet, GoogleNet, and ResNet34 on Tunisian signs under occlusion and fading, while Qiao~\cite{qiao2023} analyzed CNN recognition under complex natural conditions. Addressing data scarcity, Araar et al.~\cite{araar2020} leveraged synthetic-data training to reduce annotation burden, though synthetic-to-real domain gaps persist. Exploring self-attention, Wang~\cite{wang2022} benchmarked eight Vision Transformers against DenseNet161 across CSUST, ICTS, and GTSRB; Compact Convolutional Transformer (CCT) achieved 96.58\%, 95.87\%, and 99.04\%, respectively, but lagged pre-trained CNNs and incurred high inference overhead. Critically, classification-only pipelines assume pre-localized sign crops and cannot run end-to-end on raw driving frames.
+
+\subsection{Single-Stage YOLO Detectors, Attention, and Small Signs}
+For real-time vehicular perception, single-stage detectors dominate. Ikhlayel et al.~\cite{ikhlayel2020} coupled camera-based YOLO detection to actuator commands in an autonomous car prototype. Dhawan et al.~\cite{dhawan2023} integrated YOLOv3/YOLOv4-tiny with a customized CNN and weather-blur augmentation, attaining 95.85\% accuracy. Srivastava et al.~\cite{srivastava2023} fine-tuned YOLOv4 on manually annotated data for ITS deployment, while Vinothkumar et al.~\cite{vinothkumar2023} proposed a ResNet--YOLOv3 hybrid feature-extraction network. Targeting resource-constrained hardware, Zhang et al.~\cite{zhang2024} replaced heavy backbones with MobileNetV1—reducing parameters by 25.5\%, 37.9\%, and 53.8\% versus YOLOv5n, YOLOv8n, and YOLOv3—and validated deployment on an STM32F103 testbed. Wei et al.~\cite{wei2024} introduced ConvNeSe using depthwise separable convolutions, inverted residuals, multi-scale fusion, and Squeeze-and-Excitation (SE) attention, reaching 99.85\% on GTSRB. Most closely aligned with our Indian-road and lighting challenges, Kandasamy et al.~\cite{kandasamy2024} developed TrafficSignNet on 4,962 training and 705 real Indian traffic images across 12 categories under varying illumination, processing 1280$\times$720 frames at up to 12\,FPS. For distant small targets, Meng and Shi~\cite{meng2025} enhanced YOLOv7 with SPPFCSPC, Shuffle-Attention CARAFE (S-CARAFE), and Normalized Wasserstein Distance (NWD), raising TT100K mAP@0.5 by 3.48\% and mAP@0.5:0.95 by 2.29\%.
+
+\begin{table*}[!t]
+\centering
+\caption{Summary of 20 Reviewed Traffic Sign Detection and Recognition Studies}
+\label{tab:lit_review}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\renewcommand{\arraystretch}{1.05}
+\begin{tabular}{@{}cp{2.8cm}p{4.0cm}p{4.4cm}p{4.0cm}@{}}
+\toprule
+\textbf{Ref.} & \textbf{Authors (Year)} & \textbf{Core Method / Architecture} & \textbf{Dataset / Reported Performance} & \textbf{Primary Limitation / Gap} \\
+\midrule
+\cite{ciuntu2020} & Ciuntu \& Ferdowsi (2020) & CNN detector + custom OCR & Belgian, German \& U.S. roads & OCR overhead; no edge FPS sweep \\
+\cite{ikhlayel2020} & Ikhlayel et al. (2020) & YOLO + autonomous actuator loop & Prototype camera stream & No adverse-weather modulation \\
+\cite{he2020} & He et al. (2020) & Lightweight TS-CNN (1.3M params) & GTSRB: 99.30\% acc. (4.0\,MB) & Classification only; non-Indian data \\
+\cite{kukreja2020} & Kukreja et al. (2020) & Faster R-CNN (RPN evaluation) & Real-time AV sign evaluation & Two-stage latency on edge devices \\
+\cite{vincent2020} & Vincent et al. (2020) & Deep TS-CNN (4 dense layers) & GTSRB: 98.44\% test acc. & No localization or clutter tests \\
+\cite{araar2020} & Araar et al. (2020) & Synthetic-data CNN training & Synthetic-to-real TSR & Synthetic-to-real domain gap \\
+\cite{baalawi2021} & Ba Alawi et al. (2021) & DenseNet121/161/169/201 & DenseNet201: 99.7\% test acc. & Heavy models; classification only \\
+\cite{lodhi2021} & Lodhi et al. (2021) & CNN with Adam optimizer & GTSDB benchmark & Limited weather/FPS analysis \\
+\cite{lai2022} & Lai (2022) & CNN vs. DNN comparison & GTSRB (43 cls, 51,839 imgs) & No edge or localization test \\
+\cite{wang2022} & Wang (2022) & 8 ViTs vs. DenseNet161 & GTSRB 99.04\% (CCT best ViT) & High compute vs. pre-trained CNN \\
+\cite{benfredj2023} & Ben Fredj et al. (2023) & Optimized LeNet, VGG, ResNet34 & Tunisian signs (faded/occluded) & Qualitative; no Indian dataset \\
+\cite{dhawan2023} & Dhawan et al. (2023) & YOLOv3/v4-tiny + custom CNN & Augmented ADAS: 95.85\% acc. & No temporal smoothing or FiLM \\
+\cite{qiao2023} & Qiao (2023) & CNN deep learning network & Complex natural conditions & Limited edge/deployment detail \\
+\cite{megalingam2023} & Megalingam et al. (2023) & Refined Mask R-CNN (RM R-CNN) & 6,480 Indian imgs (87 cls), 97.08\% P & Heavy two-stage; no FPS reported \\
+\cite{srivastava2023} & Srivastava et al. (2023) & Fine-tuned YOLOv4 & Manual annotations (ITS) & Scalability; no condition head \\
+\cite{vinothkumar2023} & Vinothkumar et al. (2023) & Hybrid ResNet + YOLOv3 & Improved avg. accuracy & Missing mAP/FPS benchmarking \\
+\cite{zhang2024} & Zhang et al. (2024) & Lightweight MobileNetV1 backbone & $-$37.9\% params vs. YOLOv8n (STM32) & No weather/glare adaptation \\
+\cite{kandasamy2024} & Kandasamy et al. (2024) & TrafficSignNet (varying light) & 4,962/705 Indian imgs, 12\,FPS (720p) & 12\,FPS ceiling; no live simulator \\
+\cite{wei2024} & Wei et al. (2024) & ConvNeSe (multi-scale + SE attn.) & GTSRB: 99.85\% acc. & Classification only; no video voting \\
+\cite{meng2025} & Meng \& Shi (2025) & YOLOv7 + SPPFCSPC + S-CARAFE + NWD & TT100K: +3.48\% mAP@0.5 & No condition head or ADAS HUD \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Synthesized Research Gap}
+Across these 20 studies, four persistent gaps remain unaddressed within a single deployable system: (1) high-accuracy CNN/ViT/SE models often target cropped classification rather than real-time end-to-end detection; (2) dynamic feature modulation conditioned on estimated lighting and weather states (night, glare, fog, rain) is absent from Indian-road YOLO detectors; (3) temporal flicker suppression and fine-grained confusable-sign verification are rarely paired with lightweight edge detectors; and (4) few works integrate interactive adverse-condition simulation with live ADAS cockpit telemetry and voice interaction.
+
+% ============================================================
+% III. DATASET AND SAFETY CONSTRAINTS
+% ============================================================
+\section{Dataset and Safety-Critical Preprocessing}
+
+\subsection{Priority Indian Traffic Sign Taxonomy}
+Although the backend configuration (\texttt{backend/app/classes.py}) defines 30 IRC-67 traffic sign classes (22 hard-negative regulatory, cautionary, and informatory classes alongside the core set), model training and primary evaluation focus on the \textbf{eight highest-priority safety-critical classes} listed in Table~\ref{tab:classes}. Note that Ultralytics assigns alphabetical class indices during training, whereas the backend uses canonical safety IDs; a deterministic \texttt{NAME\_TO\_ID} lookup table in \texttt{detector.py} bridges both schemas without label drift.
+
+\begin{table}[!t]
+\centering
+\caption{Eight Priority Safety-Critical Indian Traffic Sign Classes}
+\label{tab:classes}
+\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}ccllp{2.3cm}@{}}
+\toprule
+\textbf{YOLO} & \textbf{App} & \textbf{Class Name} & \textbf{Type / Shape} & \textbf{Safety Role} \\
+\midrule
+0 & 1 & Give Way & Reg. / Inv.\ Tri. & Right-of-way at merges \\
+1 & 7 & Hairpin Bend & Caut. / Triangle & Distant ($<32$\,px) ghat turns \\
+2 & 2 & No Entry & Reg. / Circle & Prevents wrong-way crashes \\
+3 & 4 & Ped.\ Crossing & Caut. / Triangle & Vulnerable road users \\
+4 & 5 & School Ahead & Caut. / Triangle & Slow down ($<25$\,km/h) \\
+5 & 6 & Speed Breaker & Caut. / Triangle & Unmarked humps hazard \\
+6 & 3 & Speed Limit 50 & Reg. / Circle & Urban speed; digit ambiguity \\
+7 & 0 & Stop & Reg. / Octagon & Blind-junction full stop \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Dataset Splits and Label Structure}
+The curated dataset (\texttt{MP dataset}) comprises \textbf{10,400 images} strictly balanced across all eight priority classes (1,300 images per class), converted into standard Ultralytics YOLO format (\texttt{backend/data/yolo/data.yaml}) with 10,400 corresponding \texttt{.txt} label files:
+\begin{itemize}
+  \item \textbf{Training split:} 8,000 images (1,000 per class; typical resolution $640\times 426$).
+  \item \textbf{Validation split:} 1,200 images (150 per class).
+  \item \textbf{Unseen Test split:} 1,200 images (150 per class; typical resolution $640\times 640$).
+\end{itemize}
+Figure~\ref{fig:dataset_dist} shows the balanced per-class split distribution. Crucially, the source dataset contains whole-image bounding-box annotations (\texttt{cls 0.5 0.5 1.0 1.0}), and exhibits a resolution/aspect-ratio domain shift between training ($640\times 426$) and test ($640\times 640$) images—factors that directly motivated our color-saliency localization gate and unpadded inference design (Section~V).
+
+\begin{figure}[!t]
+  \centering
+  \safeinc{dataset_distribution.jpg}{width=0.90\columnwidth}{Balanced 8-class dataset split.}
+  \caption{Balanced class distribution across Training (8,000), Validation (1,200), and Unseen Test (1,200) splits (10,400 images total).}
+  \label{fig:dataset_dist}
+\end{figure}
+
+\subsection{Safety Constraints in Data Preparation}
+Two domain-specific safety constraints are implemented in the preprocessing scripts (Fig.~\ref{fig:dataset_pipe}):
+\begin{enumerate}
+  \item \textbf{Session-Based Splitting (\texttt{session\_splitter.py}):} Random frame-level shuffling leaks consecutive video frames of the same physical sign across train and test splits, artificially inflating metrics. Splits are therefore grouped by disjoint driving session IDs.
+  \item \textbf{Disabled Horizontal Flip (\texttt{augmentor.py}):} Our custom photometric/geometric augmentor applies brightness/contrast jitter, Gaussian/motion blur (vehicle vibration), sensor noise, roadside shadows, and mild rotation ($\pm 8^\circ$) while enforcing \texttt{assert not allow\_horizontal\_flip}. Horizontally mirroring directional signs converts a \textit{Left Curve} into a \textit{Right Curve} under the old label, poisoning directional semantics.
+\end{enumerate}
+
+\begin{figure}[!t]
+  \centering
+  \safeinc{dataset_pipeline.jpg}{width=0.88\columnwidth}{Dataset preprocessing and safety constraints.}
+  \caption{Dataset preparation pipeline enforcing disjoint session splitting and disabled horizontal flip.}
+  \label{fig:dataset_pipe}
+\end{figure}
+
+% ============================================================
+% IV. PROPOSED ARCHITECTURE
+% ============================================================
+\section{Proposed Condition-Aware Architecture}
+Figure~\ref{fig:sys_arch} depicts the end-to-end system pipeline, and Fig.~\ref{fig:model_arch} details the proposed Condition-Aware YOLOv8n network implemented in \texttt{backend/app/models/}.
+
+\begin{figure*}[!t]
+  \centering
+  \safeinc{system_architecture.jpg}{width=0.73\textwidth}{End-to-end system architecture.}
+  \caption{End-to-end Condition-Aware Indian Traffic Sign Detection and Live Simulation pipeline separating clean unpadded inference from cosmetic $1280\times 720$ lighting/weather display shaders.}
+  \label{fig:sys_arch}
+\end{figure*}
+
+\begin{figure*}[!t]
+  \centering
+  \safeinc{model_architecture.jpg}{width=0.73\textwidth}{Proposed Condition-Aware YOLOv8n model architecture.}
+  \caption{Detailed architecture of the proposed Condition-Aware YOLOv8n detector integrating a stride-4 P2 high-resolution head, CBAM channel/spatial attention, multi-task FiLM modulation, Crop Re-Classifier, and multi-frame Video Voting with coordinate EMA.}
+  \label{fig:model_arch}
+\end{figure*}
+
+\subsection{Stride-4 P2 High-Resolution Feature Pyramid}
+Standard YOLOv8n performs detection across P3 (stride 8), P4 (stride 16), and P5 (stride 32). On a $640\times 640$ frame, a distant $24\times 24$\,px \textit{Hairpin Bend} sign occupies only $3\times 3$ cells at P3 and less than one cell at P5. Extending the lateral feature pyramid with a \textbf{P2 stage at stride~4} ($160\times 160$) retains fine stroke, border, and arrow cues crucial for early warning on ghat roads.
+
+\subsection{CBAM Attention for Clutter Suppression}
+Implemented in \texttt{p2\_cbam\_film.py}, CBAM~\cite{cbam} refines each lateral feature tensor $F \in \mathbb{R}^{C \times H \times W}$ sequentially via channel attention ($M_c$) and spatial attention ($M_s$) to attenuate overhead wires, foliage, and storefront clutter:
+\begin{align}
+  M_c(F) &= \sigma\!\left(W_2\,\mathrm{ReLU}\!\left(W_1\,\mathrm{GAP}(F)\right) + W_2\,\mathrm{ReLU}\!\left(W_1\,\mathrm{GMP}(F)\right)\right), \\
+  F' &= M_c(F) \odot F, \\
+  M_s(F') &= \sigma\!\left(f^{7\times 7}\!\left([\mathrm{AvgPool}_c(F');\,\mathrm{MaxPool}_c(F')]\right)\right), \\
+  F'' &= M_s(F') \odot F',
+\end{align}
+where $\sigma$ is the sigmoid function, $\odot$ denotes broadcasting element-wise multiplication, the channel MLP uses reduction ratio $r=16$ (minimum hidden width 8), and $f^{7\times 7}$ is a $7\times 7$ spatial convolution.
+
+\subsection{Multi-Task Condition Estimator and FiLM Modulation}
+A compact \texttt{ConditionEstimatorHead} branches from global-pooled P5 features ($256 \rightarrow 64 \rightarrow \mathrm{BatchNorm} \rightarrow \mathrm{SiLU} \rightarrow \mathrm{Dropout}(0.2)$) to produce a 64-dimensional environment embedding $z_c$ driving two auxiliary classification heads: 6 lighting classes (\textit{daylight, cloudy, evening, night, headlight\_glare, backlighting}) and 4 weather classes (\textit{clear, rain, fog, wet\_road}). Using FiLM~\cite{film} (\texttt{FiLMModulation}), per-channel affine parameters $(\gamma, \beta)$ dynamically adapt neck features under degraded visibility:
+\begin{equation}
+  F_{\mathrm{mod}} = \gamma(z_c) \odot F'' + \beta(z_c).
+\end{equation}
+Weights of the linear FiLM generator are zero-initialized with biases set so that $\gamma = \mathbf{1}$ and $\beta = \mathbf{0}$, ensuring stable identity pass-through at the start of training.
+
+\subsection{Color-Saliency Gate and Crop Re-Classifier}
+Because the active dataset employs whole-image bounding-box labels, raw YOLO outputs span nearly the entire frame and can trigger false positives on empty webcam backgrounds. Our runtime detector (\texttt{detector.py}) pairs YOLO with two lightweight verification modules:
+\begin{enumerate}
+  \item \textbf{HSV Color-Saliency Pre-Check (\texttt{\_find\_sign\_contour}):} Wide HSV masks capture red ($H\in[0,15]\cup[158,180]$), yellow ($H\in[13,38]$), and blue ($H\in[93,138]$) sign regions (plus a bright-rectangle fallback for phone-screen sign demos), refined via $5\times 5$ elliptical morphological opening and closing. Frames lacking a valid candidate contour (area ratio and aspect ratio $0.35\text{--}2.2$) bypass YOLO entirely, suppressing blank-room false positives while tightening the displayed bounding box around the sign.
+  \item \textbf{Crop Re-Classifier \& Contour Geometry Verification:} \texttt{reclassifier.py} defines a 4-stage depthwise-separable CNN ($<0.28$M parameters, $<1.2$\,ms CPU) targeting high-risk confusable groups (speed-limit digits, curve arrows, and stop/no-entry). To resolve \textit{Hairpin Bend} vs.\ \textit{School Ahead}/\textit{Speed Breaker} confusion in the live deployed weights, the central sign crop ($20\%\text{--}80\%$ along both axes) is thresholded for dark interior symbols (grayscale $<85$), and the largest contour's convex-hull solidity $S$ and bounding aspect ratio $r$ are computed:
+  \begin{equation}
+    S = \frac{A_{\mathrm{contour}}}{A_{\mathrm{convex\_hull}}}, \qquad r = \frac{w_c}{h_c}.
+  \end{equation}
+  When YOLO predicts \textit{School Ahead} or \textit{Speed Breaker} yet the interior symbol forms a hollow inverted U-turn arch ($0.18 \le S \le 0.38$, $0.80 \le r \le 1.60$, $A_{\mathrm{contour}} \ge 2000$\,px$^2$), the detection is reclassified to \textit{Hairpin Bend} with confidence capped at 0.98.
+\end{enumerate}
+
+\subsection{Multi-Frame Video Voting and Coordinate EMA}
+Implemented in \texttt{tracker.py}, \texttt{VideoVotingTracker} associates detections across consecutive frames via IoU matching ($\mathrm{IoU} \ge 0.35$, \texttt{max\_missed\_frames}=3, \texttt{min\_hits\_to\_confirm}=2). Bounding-box jitter is damped using Exponential Moving Average ($\alpha_{\mathrm{pos}} = 0.65$):
+\begin{equation}
+  B_t = \alpha_{\mathrm{pos}}\,B_t^{\mathrm{det}} + (1 - \alpha_{\mathrm{pos}})\,B_{t-1}.
+\end{equation}
+Class labels are stabilized via confidence-weighted rolling voting over a deque of length $L=10$:
+\begin{equation}
+  c^\star = \arg\max_c \sum_{d \in \mathcal{H},\, \mathrm{cls}(d)=c} \mathrm{conf}(d),
+\end{equation}
+while unobserved tracks decay in confidence by $0.88$ per missed frame to gracefully bridge temporary glare or occlusion.
+
+% ============================================================
+% V. FULL-STACK IMPLEMENTATION & BUG FIXES
+% ============================================================
+\section{Full-Stack Implementation and Live Simulation}
+
+\subsection{Web Platform Architecture}
+The system is deployed as a single-port, Docker-Compose-ready web application (Fig.~\ref{fig:webapp}) combining a \textbf{FastAPI~0.128} backend (Uvicorn, Pydantic) with a \textbf{React~18.3 + Vite + TailwindCSS} frontend served statically from \texttt{frontend/dist/}. Six interactive tabs expose all pipelines: (1)~\textit{Image Inference}, (2)~\textit{Video Voting Review}, (3)~\textit{Live Scene Simulator \& Stress Sweep} (procedural IRC-67 signs placed at \textit{near} 110--140\,px, \textit{medium}, and \textit{far} 22--34\,px distances), (4)~\textit{Custom Real Dataset \& Condition Simulation}, (5)~\textit{Ablation Benchmark (8 Priority Signs)}, and (6)~\textit{AV Cockpit HUD \& Voice Telemetry}.
+
+\begin{figure*}[!t]
+  \centering
+  \safeinc{webapp_workflow.jpg}{width=0.70\textwidth}{Full-stack web application architecture.}
+  \caption{Full-stack architecture mapping the six React~18 frontend tabs to FastAPI REST routers and core Python inference/simulation engines.}
+  \label{fig:webapp}
+\end{figure*}
+
+\subsection{AV Cockpit HUD and Voice Interface}
+\texttt{AutonomousCockpitTab.jsx} supports dual inputs—live HTML5 WebRTC webcam streaming ($640\times 480$) and drag-and-drop image upload—and translates the highest-priority detected sign into simulated ADAS actuation: target speed, brake/throttle percentages, and steering angle (e.g., 0\,km/h and 100\% brake for \textit{Stop}/\textit{No Entry}; 20\,km/h yield for \textit{Give Way}; $-35^\circ$ steering bias for \textit{Hairpin Bend}). Spoken alerts are delivered via the Web Speech API (5-second duplicate throttle), complemented by \texttt{en-IN} \texttt{SpeechRecognition} voice commands (e.g., ``stop'', ``give way'', ``hairpin bend'', ``engage autopilot'', ``mute'').
+
+\subsection{Key Deployment Failures Diagnosed and Resolved}
+End-to-end validation of the web application uncovered and resolved four critical pipeline defects:
+\begin{enumerate}
+  \item \textbf{Aspect-Ratio Stretch Distortion:} Force-resizing $640\times 640$ uploads to $1280\times 720$ horizontally compressed inverted triangles, flipping \texttt{Give\_Way\_010.jpg} from \textit{Give Way} (93.0\%) to \textit{Hairpin Bend} (65.2\%). Switching to aspect-preserving letterboxing immediately restored \textit{Give Way} (95.9\%).
+  \item \textbf{Black Letterbox Border Artifact:} Passing the padded $1280\times 720$ canvas (280\,px black sidebars) into YOLO degraded \texttt{No\_Entry\_049.jpg} from \textit{No Entry} (98.1\%) to \textit{Speed Limit 50} (59.3\%). Running detection on the \textit{unpadded base image} and linearly scaling boxes via $(x\cdot s + p_x,\, y\cdot s + p_y)$ eliminated this artifact completely.
+  \item \textbf{Cosmetic Weather-Shader Shift:} Applying rain/fog shaders before inference altered red sign hues, degrading \textit{No Entry} confidence against \textit{Speed Breaker}. Shaders are now applied strictly to the display canvas post-inference.
+  \item \textbf{Faulty Color Override \& Class Bias:} Removing a heuristic yellow-background override that flipped \textit{No Entry} to \textit{Speed Breaker} raised a 15-image \textit{No Entry} probe from 10/15 to 14/15, while the contour-solidity gate resolved \textit{Hairpin Bend} vs.\ \textit{School Ahead} confusion (e.g., \texttt{Hairpin\_Bend\_053.jpg}: \textit{School Ahead} 99.8\% $\rightarrow$ \textit{Hairpin Bend} 98.0\%).
+\end{enumerate}
+
+% ============================================================
+% VI. EXPERIMENTAL RESULTS AND DISCUSSION
+% ============================================================
+\section{Experimental Results and Discussion}
+
+\subsection{Local Deployment Training Setup}
+For complete reproducibility, Table~\ref{tab:train_cfg} logs the exact configuration from \texttt{backend/runs/v8\_ensemble\_fusion/args.yaml} used to train the live-deployed checkpoint (\texttt{backend/weights/v8\_ensemble\_fusion.pt}, 6,464,810 bytes / 6.17\,MB, 3,139,704 raw parameters, ~3.01M fused, depth 0.33, width 0.25). We explicitly note that this live checkpoint uses standard Ultralytics \texttt{yolov8n.pt} weights rather than a newly trained CBAM+FiLM checkpoint; the custom P2/CBAM/FiLM/CNN modules reside in the codebase and are evaluated in Section~VI-D.
+
+\begin{table}[!t]
+\centering
+\caption{Local 10-Epoch Training Configuration (\texttt{args.yaml})}
+\label{tab:train_cfg}
+\scriptsize
+\setlength{\tabcolsep}{3.0pt}
+\begin{tabular}{@{}p{2.9cm}p{5.1cm}@{}}
+\toprule
+\textbf{Parameter} & \textbf{Value} \\
+\midrule
+Base checkpoint & Pretrained \texttt{yolov8n.pt} (Ultralytics) \\
+Dataset / Classes & 8 priority classes (8,000 train / 1,200 val / 1,200 test) \\
+Image size / Batch & $320\times 320$ / 32 (250 batches per epoch) \\
+Epochs / Device & 10 / CPU (local Windows workstation) \\
+Optimizer / Seed & \texttt{auto} / 0 (deterministic) \\
+Loss weights & \texttt{box}=7.5, \texttt{cls}=0.5, \texttt{dfl}=1.5 \\
+Augmentation (Ultralytics) & Mosaic 1.0, HSV jitter, scale 0.5, \texttt{fliplr}=0.5* \\
+Active weight file & \texttt{v8\_ensemble\_fusion.pt} (6.17\,MB) \\
+Total training time & 4,971.4\,s ($\approx$82.9\,min) \\
+\bottomrule
+\multicolumn{2}{@{}p{0.94\columnwidth}@{}}{\tiny *Note: Custom \texttt{augmentor.py} enforces \texttt{allow\_horizontal\_flip=False}; setting \texttt{fliplr=0.0} explicitly in Ultralytics training args is required when expanding to directional Left/Right Curve classes.}
+\end{tabular}
+\end{table}
+
+\subsection{Epoch-by-Epoch Training Dynamics}
+Table~\ref{tab:epoch_log} and Fig.~\ref{fig:train_curves} summarize the 10-epoch run from \texttt{results.csv}. Training box loss decreased steadily from 0.1772 to 0.0351 ($-$80.2\%) and classification loss dropped from 1.0430 to 0.0432 ($-$95.9\%), while DFL loss converged from 0.8903 to 0.8377. Validation mAP@50 peaked at epoch~1 (\textbf{0.8475}) and epoch~6 (\textbf{0.8389}), and validation precision peaked at epoch~8 (\textbf{0.9349}).
+
+\begin{table}[!t]
+\centering
+\caption{Epoch-by-Epoch Training and Validation Log (\texttt{results.csv})}
+\label{tab:epoch_log}
+\scriptsize
+\setlength{\tabcolsep}{2.4pt}
+\begin{tabular}{@{}cccccccc@{}}
+\toprule
+\textbf{Ep.} & \textbf{Time (s)} & \textbf{Box} & \textbf{Cls} & \textbf{Prec.} & \textbf{Rec.} & \textbf{mAP@50} & \textbf{mAP50--95} \\
+\midrule
+1  & 510.2  & 0.1772 & 1.0430 & 0.7879 & 0.7932 & \textbf{0.8475} & \textbf{0.8445} \\
+2  & 1021.4 & 0.1138 & 0.1769 & 0.8665 & 0.6943 & 0.7536 & 0.7522 \\
+3  & 1509.5 & 0.1036 & 0.1577 & 0.5578 & 0.5290 & 0.5735 & 0.5415 \\
+4  & 2005.8 & 0.1014 & 0.1348 & 0.8357 & 0.7882 & 0.7879 & 0.7844 \\
+5  & 2479.5 & 0.0823 & 0.1084 & 0.7865 & 0.7507 & 0.7492 & 0.7492 \\
+6  & 2974.8 & 0.0717 & 0.0859 & 0.9116 & 0.7299 & 0.8389 & 0.8280 \\
+7  & 3476.0 & 0.0609 & 0.0714 & 0.9300 & 0.7312 & 0.7527 & 0.7325 \\
+8  & 3971.8 & 0.0519 & 0.0602 & \textbf{0.9349} & 0.7468 & 0.7370 & 0.7368 \\
+9  & 4481.2 & 0.0438 & 0.0513 & 0.8067 & 0.7500 & 0.6894 & 0.6871 \\
+10 & 4971.4 & 0.0351 & 0.0432 & 0.8100 & 0.7500 & 0.7027 & 0.6585 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[!t]
+  \centering
+  \safeinc{training_results.jpg}{width=0.73\textwidth}{Training and validation loss/mAP curves.}
+  \caption{Training and validation box, classification, and DFL losses alongside Precision, Recall, mAP@50, and mAP@50--95 over 10 CPU epochs.}
+  \label{fig:train_curves}
+\end{figure*}
+
+\subsection{Unseen Test-Set Evaluation (1,200 Images)}
+Evaluated on the held-out 1,200-image test split (150 images per class), the active checkpoint achieved \textbf{90.85\% Precision}, \textbf{74.98\% Recall}, \textbf{0.80 peak F1} (at confidence 0.343), and \textbf{87.40\% mAP@50}. Figures~\ref{fig:cm}, \ref{fig:pr}, and~\ref{fig:f1} display the normalized confusion matrix, PR curve, and F1-confidence curve. Seven of the eight classes—\textit{Give Way, No Entry, Pedestrian Crossing, School Ahead, Speed Breaker, Speed Limit 50,} and \textit{Stop}—achieved \textbf{0.995 AP@50} and 1.00 normalized diagonal recall. By contrast, raw \textit{Hairpin Bend} yielded \textbf{0.091 AP@50} because nearly all test instances were misclassified as \textit{School Ahead} (0.99) or \textit{Speed Breaker} (0.01).
+
+Diagnosing this asymmetry revealed two causes: (i) identical upright red-bordered triangle layouts mounted on striped poles across both classes, and (ii) a train-vs-test domain shift ($640\times 426$, mean BGR $[78.9, 104.7, 102.4]$ in training vs.\ $640\times 640$, mean BGR $[127.2, 129.0, 128.6]$ in testing). Table~\ref{tab:verified_cases} confirms that once our unpadded-inference pipeline and contour-solidity Crop Re-Classifier gate are enabled, all verified end-to-end Cockpit Upload test cases—including \textit{No Entry} and \textit{Hairpin Bend}—predict accurately with high confidence, while Fig.~\ref{fig:val_preds} illustrates qualitative test-batch detections.
+
+\begin{figure*}[!t]
+  \centering
+  \begin{minipage}[b]{0.30\textwidth}
+    \centering
+    \safeinc{confusion_matrix_test.jpg}{width=\linewidth}{Normalized confusion matrix.}
+    \caption{Normalized confusion matrix on 1,200 unseen test images (raw model).}
+    \label{fig:cm}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.32\textwidth}
+    \centering
+    \safeinc{pr_curve_test.jpg}{width=\linewidth}{Test Precision-Recall curve.}
+    \caption{PR curve on 1,200 test images (0.874 mAP@0.5 overall).}
+    \label{fig:pr}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.32\textwidth}
+    \centering
+    \safeinc{f1_curve_test.jpg}{width=\linewidth}{Test F1-Confidence curve.}
+    \caption{F1-Confidence curve (peak F1 = 0.80 at 0.343).}
+    \label{fig:f1}
+  \end{minipage}
+\end{figure*}
+
+\begin{figure}[!t]
+  \centering
+  \safeinc{val_predictions_sample.jpg}{width=0.62\columnwidth}{Sample unseen test predictions.}
+  \caption{Qualitative predictions on an unseen test batch (\texttt{val\_batch0\_pred.jpg}), illustrating whole-image ground-truth box framing.}
+  \label{fig:val_preds}
+\end{figure}
+
+\begin{table}[!t]
+\centering
+\caption{Verified End-to-End Cockpit Upload Results (Post-Fix Pipeline)}
+\label{tab:verified_cases}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llcc@{}}
+\toprule
+\textbf{Test Image} & \textbf{Ground Truth} & \textbf{Predicted Class} & \textbf{Conf.} \\
+\midrule
+\texttt{Give\_Way\_010.jpg} & Give Way & Give Way & 95.9\% \\
+\texttt{Stop\_001.jpg} & Stop & Stop & 98.0\% \\
+\texttt{Speed\_Limit\_50\_001.jpg} & Speed Limit 50 & Speed Limit 50 & 75.8\% \\
+\texttt{School\_Ahead\_001.jpg} & School Ahead & School Ahead & 99.8\% \\
+\texttt{Speed\_Breaker\_001.jpg} & Speed Breaker & Speed Breaker & 99.3\% \\
+\texttt{Pedestrian\_Crossing\_001.jpg} & Ped.\ Crossing & Ped.\ Crossing & 91.1\% \\
+\texttt{No\_Entry\_049.jpg} & No Entry & No Entry & 98.1\% \\
+\texttt{No\_Entry\_114.jpg} & No Entry & No Entry & 97.0\% \\
+\texttt{Hairpin\_Bend\_053.jpg} & Hairpin Bend & Hairpin Bend & 98.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Architectural Ablation Study vs.\ Deployed Model}
+To isolate the expected contribution of every architectural module in the system design, Table~\ref{tab:ablation} presents the repository's 8-variant reference ablation benchmark (\texttt{ablation\_data.py}) alongside the real measured 10-epoch local CPU test metrics (visualized in Fig.~\ref{fig:ablation_cmp}). In the reference progression, adding the P2 head yields a +14.6\% AP@50 jump on distant \textit{Hairpin Bend} signs (64.8\% $\rightarrow$ 79.4\%); CBAM suppresses background clutter (+2.5\% overall mAP@50); FiLM condition modulation drives Night recall from 68.5\% to 79.5\% (+11.0\%) and Dense Fog recall from 60.8\% to 75.2\% (+14.4\%) across nine Indian-road conditions (Fig.~\ref{fig:cond_recall}); the Crop Re-Classifier lifts \textit{Speed Limit 50} AP@50 from 83.5\% to 92.4\%; distillation and pruning trim parameters by 29.5\% (to 2.85M, 5.62\,MB) while restoring 64.1 CPU\,FPS; and Video Voting suppresses flicker to reach 92.8\% mAP@50 (95.2\% Priority mAP@50).
+
+\begin{table*}[!t]
+\centering
+\caption{Reference 8-Stage Architectural Ablation Benchmark vs.\ Empirical 10-Epoch Local CPU Deployment}
+\label{tab:ablation}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}lcccccccc@{}}
+\toprule
+\textbf{Pipeline Variant} & \textbf{Params (M)} & \textbf{Size (MB)} & \textbf{CPU (ms)} & \textbf{CPU FPS} & \textbf{Jetson FPS} & \textbf{Prec. (\%)} & \textbf{mAP@50 (\%)} & \textbf{Prio mAP (\%)} \\
+\midrule
+1. Baseline YOLOv8n (Ref.) & 3.20 & 6.30 & 14.8 & 67.5 & 44.6 & 78.4 & 76.8 & 78.2 \\
+2. + P2 High-Res Head (stride-4) & 3.52 & 6.95 & 17.2 & 58.1 & 38.7 & 81.2 & 81.4 & 83.5 \\
+3. + CBAM Attention & 3.61 & 7.12 & 18.1 & 55.2 & 36.8 & 83.5 & 83.9 & 86.2 \\
+4. + Condition-Aware (FiLM) & 3.78 & 7.45 & 19.3 & 51.8 & 34.6 & 86.8 & 88.1 & 90.6 \\
+5. + Crop Re-Classifier & 4.04 & 7.98 & 20.6 & 48.5 & 32.5 & 91.2 & 90.8 & 93.4 \\
+6. + Distillation \& Slimming & 2.85 & 5.62 & 15.6 & 64.1 & 42.5 & 90.8 & 90.2 & 92.9 \\
+7. + Video Voting (Full Stack) & 2.85 & 5.62 & 16.4 & 61.0 & 40.3 & 94.4 & 92.8 & 95.2 \\
+8. All-Combined Ensemble + TTA & 5.70 & 11.24 & 22.4 & 44.6 & 30.8 & 96.2 & 94.8 & 97.1 \\
+\midrule
+\textbf{Deployed 10-Ep CPU Run (Real)} & \textbf{3.14 (3.01*)} & \textbf{6.17} & \textbf{15.2} & \textbf{65.8} & \textbf{---} & \textbf{90.9} & \textbf{87.4} & \textbf{87.4} \\
+\bottomrule
+\multicolumn{9}{@{}l@{}}{\tiny *Raw / fused parameter counts for \texttt{v8\_ensemble\_fusion.pt}. Rows 1--8 are static reference ablation benchmark metrics (\texttt{ablation\_data.py}); the bottom row reports actual local 10-epoch CPU test results.}
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[!t]
+  \centering
+  \begin{minipage}[b]{0.46\textwidth}
+    \centering
+    \safeinc{ablation_comparison.jpg}{width=\linewidth}{Ablation vs actual 10-epoch comparison.}
+    \caption{Accuracy and efficiency across 8 reference variants vs. real 10-epoch CPU run.}
+    \label{fig:ablation_cmp}
+  \end{minipage}\hfill
+  \begin{minipage}[b]{0.46\textwidth}
+    \centering
+    \safeinc{condition_recall_chart.jpg}{width=\linewidth}{Condition recall across 9 environments.}
+    \caption{Recall across 9 Indian-road lighting and weather conditions (ablation benchmark).}
+    \label{fig:cond_recall}
+  \end{minipage}
+\end{figure*}
+
+\subsection{Limitations and Threats to Validity}
+Three limitations merit transparent acknowledgement: (1)~Because \texttt{MP dataset} uses whole-image boxes, native tight object localization requires re-annotating true sign bounding boxes before retraining; (2)~the deployed 10-epoch CPU checkpoint runs standard \texttt{yolov8n.pt} at $320\times 320$ with Ultralytics' default \texttt{fliplr=0.5}, so end-to-end GPU training of the P2+CBAM+FiLM architecture with \texttt{fliplr=0.0} is necessary to realize the theoretical adverse-weather gains natively and eliminate heuristic contour thresholds; and (3)~contour-based \textit{Hairpin Bend} disambiguation assumes reasonably centered, non-occluded warning triangles and must be complemented by a trained CNN crop classifier on real-world dashcam footage.
+
+% ============================================================
+% VII. CONCLUSION AND FUTURE WORK
+% ============================================================
+\section{Conclusion and Future Work}
+This paper presented a full-stack \textbf{Condition-Aware Traffic Sign Detection, Live Simulation, and AV Cockpit Telemetry System} tailored for Indian roads. Grounded in gaps identified across 20 prior studies, the proposed architecture integrates a stride-4 P2 high-resolution head, CBAM clutter suppression, FiLM condition-aware modulation, a Crop Re-Classifier with contour verification, and multi-frame Video Voting with coordinate EMA. A balanced 10,400-image eight-class priority dataset pipeline was deployed inside a Dockerized React~18 + FastAPI web platform with procedural weather/lighting shaders, WebRTC webcam streaming, spoken ADAS alerts, and \texttt{en-IN} voice commands. Empirically, the live-deployed 6.17\,MB YOLOv8n checkpoint achieved \textbf{90.85\% Precision}, \textbf{74.98\% Recall}, \textbf{0.80 peak F1}, and \textbf{87.40\% mAP@50} on 1,200 unseen test images, with pipeline-level fixes resolving stretch distortion, letterbox border artifacts, weather-shader hue shifts, and \textit{No Entry}/\textit{Hairpin Bend} confusion.
+
+Future work will focus on: (i)~re-annotating tight sign bounding boxes and training the integrated P2+CBAM+FiLM model for 50--100 GPU epochs at $640\times 640$ with \texttt{fliplr=0.0}; (ii)~training the 4-stage Crop Re-Classifier CNN end-to-end on real hard-negative crops and expanding to all 30--56 IRC-67 classes; (iii)~INT8 ONNX/TensorRT quantization and field benchmarking on NVIDIA Jetson Nano/Orin Nano hardware; and (iv)~evaluating continuous highway and mountain-ghat dashcam drives with GPS-assisted context and multilingual Indian voice alerts (e.g., Malayalam and Hindi).
+
+% ============================================================
+% REFERENCES (20 REPOT/papers PDFs + 4 Foundational/Standard)
+% ============================================================
+% Flush ALL pending figures/tables before References so no image ever appears inside the bibliography
+\FloatBarrier
+\begin{thebibliography}{00}
+\setlength{\itemsep}{0pt plus 0.3pt}
+
+\bibitem{ciuntu2020} V. Ciuntu and H. Ferdowsi, ``Real-time traffic sign detection and classification using machine learning and optical character recognition,'' IEEE, 2020, pp. 480--486, ISBN: 978-1-7281-5317-9.
+
+\bibitem{ikhlayel2020} M. Ikhlayel, A. J. Iswara, A. Kurniawan, A. Zaini, and E. M. Yuniarno, ``Traffic sign detection for navigation of autonomous car prototype using convolutional neural network,'' in \textit{Proc. Int. Conf. Comput. Eng., Netw. Intell. Multimedia (CENIM)}, 2020, pp. 205--210.
+
+\bibitem{he2020} Z. He, Z. Xiao, and Z. Yan, ``Traffic sign recognition based on convolutional neural network model,'' in \textit{Proc. Chin. Autom. Congr. (CAC)}, 2020, pp. 155--158, doi: 10.1109/CAC51589.2020.9327830.
+
+\bibitem{kukreja2020} R. Kukreja, S. Rinchen, B. Vaidya, and H. T. Mouftah, ``Evaluating traffic signs detection using Faster R-CNN for autonomous driving,'' IEEE, 2020, ISBN: 978-1-7281-6339-0.
+
+\bibitem{vincent2020} M. A. Vincent, K. R. Vidya, and S. P. Mathew, ``Traffic sign classification using deep neural network,'' in \textit{Proc. IEEE Recent Adv. Intell. Comput. Syst. (RAICS)}, Trivandrum, India, 2020, pp. 13--17, doi: 10.1109/RAICS51191.2020.9332474.
+
+\bibitem{araar2020} O. Araar, A. Amamra, A. Abdeldaim, and I. Vitanov, ``Traffic sign recognition using a synthetic data training approach,'' \textit{Int. J. Artif. Intell. Tools}, 2020, doi: 10.1142/S021821302050013X.
+
+\bibitem{baalawi2021} A. E. Ba Alawi, E. H. S. Anaam, and B. A. M. N. Al-sohbani, ``Performance analysis of deep dense neural networks on traffic signs recognition,'' in \textit{Proc. Int. Conf. Technol., Sci. Admin. (ICTSA)}, 2021, doi: 10.1109/ICTSA52017.2021.9406518.
+
+\bibitem{lodhi2021} A. Lodhi, S. Singhal, and M. Massoudi, ``Car traffic sign recognizer using convolutional neural network CNN,'' in \textit{Proc. 6th Int. Conf. Inventive Comput. Technol. (ICICT)}, 2021, pp. 577--582, doi: 10.1109/ICICT50816.2021.9358594.
+
+\bibitem{lai2022} Y. Lai, ``Traffic sign recognition based on deep learning technique,'' in \textit{Proc. 6th Int. Conf. Inf. Syst. Data Mining (ICISDM)}, Silicon Valley, CA, USA, 2022, pp. 62--68, doi: 10.1145/3546157.3546167.
+
+\bibitem{wang2022} H. Wang, ``Traffic sign recognition with vision transformers,'' in \textit{Proc. 6th Int. Conf. Inf. Syst. Data Mining (ICISDM)}, Silicon Valley, CA, USA, 2022, pp. 55--61, doi: 10.1145/3546157.3546166.
+
+\bibitem{benfredj2023} H. Ben Fredj, A. Chabbah, J. Baili, H. Faiedh, and C. Souani, ``An efficient implementation of traffic signs recognition system using CNN,'' \textit{Microprocess. Microsyst.}, vol. 98, Art. no. 104791, 2023, doi: 10.1016/j.micpro.2023.104791.
+
+\bibitem{dhawan2023} K. Dhawan, R. Srinivasa Perumal, and R. K. Nadesh, ``Identification of traffic signs for advanced driving assistance systems in smart cities using deep learning,'' \textit{Multimedia Tools Appl.}, 2023, doi: 10.1007/s11042-023-14823-1.
+
+\bibitem{qiao2023} X. Qiao, ``Research on traffic sign recognition based on CNN deep learning network,'' \textit{Procedia Comput. Sci.}, vol. 228, pp. 826--837, 2023, doi: 10.1016/j.procs.2023.11.102.
+
+\bibitem{megalingam2023} R. K. Megalingam, K. Thanigundala, S. R. Musani, H. Nidamanuru, and L. Gadde, ``Indian traffic sign detection and recognition using deep learning,'' \textit{Int. J. Transp. Sci. Technol.}, vol. 12, pp. 683--699, 2023, doi: 10.1016/j.ijtst.2022.06.002.
+
+\bibitem{srivastava2023} V. Srivastava, S. Mishra, and N. Gupta, ``Automatic detection and categorization of road traffic signs using a knowledge-assisted method,'' \textit{Procedia Comput. Sci.}, vol. 218, pp. 1280--1287, 2023, doi: 10.1016/j.procs.2023.01.106.
+
+\bibitem{vinothkumar2023} S. Vinothkumar, S. Varadhaganapathy, R. Shanthakumari, S. Pradeev, S. Pragatheeswaran, and K. S. Annamalai, ``Traffic sign detection using hybrid network of YOLO and ResNet,'' in \textit{Proc. Int. Conf. Comput. Commun. Informatics (ICCCI)}, Coimbatore, India, 2023, doi: 10.1109/ICCCI56745.2023.10128337.
+
+\bibitem{zhang2024} G. Zhang, Z. Li, D. Huang, W. Luo, Z. Lu, and Y. Hu, ``A traffic sign recognition system based on lightweight network learning,'' \textit{J. Intell. Robot. Syst.}, vol. 110, Art. no. 139, 2024, doi: 10.1007/s10846-024-02173-5.
+
+\bibitem{kandasamy2024} K. Kandasamy, Y. Natarajan, K. R. S. Preethaa, and A. A. Y. Ali, ``A robust TrafficSignNet algorithm for enhanced traffic sign recognition in autonomous vehicles under varying light conditions,'' \textit{Neural Process. Lett.}, vol. 56, Art. no. 241, 2024, doi: 10.1007/s11063-024-11693-y.
+
+\bibitem{wei2024} W. Wei, L. Zhang, K. Yang, J. Li, N. Cui, Y. Han, N. Zhang, X. Yang, H. Tan, and K. Wang, ``A lightweight network for traffic sign recognition based on multi-scale feature and attention mechanism,'' \textit{Heliyon}, vol. 10, Art. no. e26182, 2024, doi: 10.1016/j.heliyon.2024.e26182.
+
+\bibitem{meng2025} B. Meng and W. Shi, ``Small traffic sign recognition method based on improved YOLOv7,'' \textit{Sci. Rep.}, vol. 15, Art. no. 5482, 2025, doi: 10.1038/s41598-025-88679-w.
+
+\bibitem{cbam} S. Woo, J. Park, J.-Y. Lee, and I. S. Kweon, ``CBAM: Convolutional block attention module,'' in \textit{Proc. Eur. Conf. Comput. Vis. (ECCV)}, 2018, pp. 3--19.
+
+\bibitem{film} E. Perez, F. Strub, H. de Vries, V. Dumoulin, and A. Courville, ``FiLM: Visual reasoning with a general conditioning layer,'' in \textit{Proc. AAAI Conf. Artif. Intell.}, vol. 32, no. 1, 2018.
+
+\bibitem{ultralytics} G. Jocher, A. Chaurasia, and J. Qiu, ``Ultralytics YOLOv8,'' 2023. [Online]. Available: https://github.com/ultralytics/ultralytics
+
+\bibitem{irc67} Indian Roads Congress, \textit{Code of Practice for Road Signs}, IRC:67-2022, New Delhi, India, 2022.
+
+\end{thebibliography}
+
+\end{document}

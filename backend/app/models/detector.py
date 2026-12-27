@@ -393,59 +393,138 @@ class UnifiedDetector:
 
     def _find_sign_contour(self, img_np: np.ndarray) -> Optional[List[float]]:
         """
-        Searches the full image for a traffic sign-colored contour (red/yellow/blue).
-        Returns the best bounding box [x1,y1,x2,y2] or None if no sign found.
-        This is used BOTH to localize large-box predictions AND to validate small-box predictions.
+        Searches the full image for a verified traffic sign-colored contour (red/yellow/blue).
+        Enforces strict color-dominance, interior contrast, and geometry checks so indoor
+        backgrounds (curtains, wood, skin tones, bright windows) are rejected cleanly.
         """
         im_h, im_w = img_np.shape[:2]
         hsv = cv2.cvtColor(img_np, cv2.COLOR_RGB2HSV)
 
-        # Broad color masks to catch both real signs and phone-screen-displayed signs
-        # Phone screens shift saturation down and hue slightly, so we use wide ranges
-        mask_r1 = cv2.inRange(hsv, np.array([0,  40, 55]), np.array([15, 255, 255]))
-        mask_r2 = cv2.inRange(hsv, np.array([158, 40, 55]), np.array([180, 255, 255]))
-        mask_yellow = cv2.inRange(hsv, np.array([13, 45, 55]), np.array([38, 255, 255]))
-        mask_blue   = cv2.inRange(hsv, np.array([93, 45, 50]), np.array([138, 255, 255]))
-        sign_mask = mask_r1 | mask_r2 | mask_yellow | mask_blue
+        # Higher saturation/value floors exclude dull indoor browns, wood, and dim walls
+        # while catching both real traffic signs and blue-shifted phone-screen reds (H 152-180).
+        mask_r1 = cv2.inRange(hsv, np.array([0,   85, 65]), np.array([11,  255, 255]))
+        mask_r2 = cv2.inRange(hsv, np.array([152, 85, 65]), np.array([180, 255, 255]))
+        mask_red = mask_r1 | mask_r2
+        mask_yellow = cv2.inRange(hsv, np.array([16,  110, 90]), np.array([35,  255, 255]))
 
-        # Morphology to close small gaps and remove single-pixel noise
         k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
-        sign_mask = cv2.morphologyEx(sign_mask, cv2.MORPH_OPEN,  k)
-        sign_mask = cv2.morphologyEx(sign_mask, cv2.MORPH_CLOSE, k)
-
-        contours, _ = cv2.findContours(sign_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        min_area = max(900, int((min(im_h, im_w) * 0.055) ** 2))
+        max_area = int(im_w * im_h * 0.75)   # Allow up to 75% — phone held close
 
         candidates = []
-        min_area = max(600, int((min(im_h, im_w) * 0.06) ** 2))
-        max_area = int(im_w * im_h * 0.70)   # Allow up to 70% — phone held close
 
-        for c in contours:
-            ca = cv2.contourArea(c)
-            if ca < min_area or ca > max_area:
-                continue
-            x, y, cw, ch = cv2.boundingRect(c)
-            aspect = cw / float(max(ch, 1))
-            if 0.35 <= aspect <= 2.2:   # Allow slightly wide signs
-                candidates.append((ca, [float(x), float(y), float(x + cw), float(y + ch)]))
+        # Only check red & yellow: all 8 priority classes are red-bordered/filled signs.
+        # Excluding blue prevents sky/foliage patches (especially on phone screens) from stealing the box.
+        for color_name, raw_mask in (("red", mask_red), ("yellow", mask_yellow)):
+            mask = cv2.morphologyEx(raw_mask, cv2.MORPH_CLOSE, k)
+            mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, k)
+            contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+            for c in contours:
+                ca = cv2.contourArea(c)
+                if ca < min_area or ca > max_area:
+                    continue
+                x, y, cw, ch = cv2.boundingRect(c)
+                aspect = cw / float(max(ch, 1))
+                if not (0.50 <= aspect <= 1.85):
+                    continue
+
+                roi = img_np[y:y + ch, x:x + cw]
+                roi_hsv = hsv[y:y + ch, x:x + cw]
+                roi_mask = raw_mask[y:y + ch, x:x + cw] > 0
+                if roi.size == 0 or not np.any(roi_mask):
+                    continue
+
+                # 1. Color-dominance check (rejects brownish curtains, wooden doors, skin tones)
+                #    Phone-screen reds shift toward magenta (higher B), so R-B floor is slightly lower than R-G.
+                px = roi[roi_mask].astype(np.float32)
+                if color_name == "red":
+                    rg_diff = float(np.mean(px[:, 0] - px[:, 1]))
+                    rb_diff = float(np.mean(px[:, 0] - px[:, 2]))
+                    if rg_diff < 55.0 or rb_diff < 38.0:
+                        continue
+                else:  # yellow
+                    rb_diff = float(np.mean(px[:, 0] - px[:, 2]))
+                    gb_diff = float(np.mean(px[:, 1] - px[:, 2]))
+                    if rb_diff < 58.0 or gb_diff < 48.0:
+                        continue
+
+                # 2. Interior contrast / light-field check (handles shaded/night signs where white V is lower)
+                ih, iw = roi_hsv.shape[:2]
+                inner = roi_hsv[int(ih * 0.20):int(ih * 0.80), int(iw * 0.20):int(iw * 0.80)]
+                if inner.size == 0:
+                    continue
+                border_v = float(np.mean(roi_hsv[roi_mask][:, 2]))
+                white_v_floor = max(85.0, min(135.0, border_v * 0.70))
+                white_ratio = float(np.mean((inner[:, :, 1] < 80) & (inner[:, :, 2] > white_v_floor)))
+                dark_ratio = float(np.mean(inner[:, :, 2] < 85))
+                if color_name == "red" and white_ratio < 0.08:
+                    continue
+                if color_name == "yellow" and (dark_ratio < 0.05 and white_ratio < 0.12):
+                    continue
+
+                # 3. Sharpness / edge-contrast check (rejects smooth out-of-focus walls/faces)
+                gray_roi = cv2.cvtColor(roi, cv2.COLOR_RGB2GRAY)
+                if float(cv2.Laplacian(gray_roi, cv2.CV_64F).var()) < 35.0:
+                    continue
+
+                # Prefer larger, cleaner sign-colored candidates (red signs strongly prioritized)
+                weight = 1.25 if color_name == "red" else 1.0
+                candidates.append((ca * weight, [float(x), float(y), float(x + cw), float(y + ch)]))
 
         if candidates:
             candidates.sort(key=lambda it: it[0], reverse=True)
             return candidates[0][1]
 
-        # Fallback: bright screen rectangle (phone displaying sign — luminance >> background)
-        gray = cv2.cvtColor(img_np, cv2.COLOR_RGB2GRAY)
-        _, bright_mask = cv2.threshold(gray, 175, 255, cv2.THRESH_BINARY)
-        b_contours, _ = cv2.findContours(bright_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-        screen_candidates = []
-        for bc in b_contours:
-            bca = cv2.contourArea(bc)
-            if 1800 < bca < (im_w * im_h * 0.60):
-                bx, by, bw2, bh2 = cv2.boundingRect(bc)
-                if 0.4 <= (bw2 / float(max(bh2, 1))) <= 2.0:
-                    screen_candidates.append((bca, [float(bx), float(by), float(bx + bw2), float(by + bh2)]))
-        if screen_candidates:
-            screen_candidates.sort(key=lambda it: it[0], reverse=True)
-            return screen_candidates[0][1]
+        # ── Fallback: Blue-shifted / backlit LCD screen sign (e.g. phone held to webcam) ──
+        # Webcam auto-white-balance in dark rooms shifts backlit reds toward magenta
+        # (H=130..155) and whites toward cyan-blue. Pure R-G chromaticity + high interior
+        # contrast/luminance isolates real displayed signs while rejecting indoor backgrounds.
+        rgb = img_np.astype(np.int16)
+        rg = rgb[:, :, 0] - rgb[:, :, 1]
+        mask_lcd = (
+            (rg >= 45) & (rgb[:, :, 0] >= 120) &
+            ((rgb[:, :, 2] >= rgb[:, :, 1] + 20) | (rg >= 70))
+        ).astype(np.uint8) * 255
+
+        k_close_sz = max(11, min(19, int(min(im_h, im_w) * 0.03)))
+        if k_close_sz % 2 == 0:
+            k_close_sz += 1
+        k_open = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        k_close = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_close_sz, k_close_sz))
+        m_lcd = cv2.morphologyEx(mask_lcd, cv2.MORPH_OPEN, k_open)
+        m_lcd = cv2.morphologyEx(m_lcd, cv2.MORPH_CLOSE, k_close)
+        lcd_cnts, _ = cv2.findContours(m_lcd, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+
+        lcd_cands = []
+        for c in lcd_cnts:
+            ca = cv2.contourArea(c)
+            if ca < min_area or ca > max_area:
+                continue
+            x, y, cw, ch = cv2.boundingRect(c)
+            asp = cw / float(max(ch, 1))
+            if not (0.60 <= asp <= 1.60):
+                continue
+            roi = img_np[y:y + ch, x:x + cw]
+            gray = cv2.cvtColor(roi, cv2.COLOR_RGB2GRAY)
+            ih, iw = gray.shape[:2]
+            inner = gray[int(ih * 0.20):int(ih * 0.80), int(iw * 0.20):int(iw * 0.80)]
+            if inner.size == 0:
+                continue
+            contrast = float(np.percentile(inner, 90) - np.percentile(inner, 10))
+            bright = float(np.percentile(inner, 90))
+            sharp = float(cv2.Laplacian(gray, cv2.CV_64F).var())
+            if contrast < 90.0 or bright < 160.0 or sharp < 120.0:
+                continue
+            # Ensure interior has crisp non-red symbol/background pixels (rejects solid cloth/bars)
+            inner_rm = mask_lcd[y + int(ih * 0.25):y + int(ih * 0.75), x + int(iw * 0.25):x + int(iw * 0.75)] > 0
+            if inner_rm.size > 0 and float(np.mean(inner_rm)) > 0.80:
+                continue
+            lcd_cands.append((ca * contrast, [float(x), float(y), float(x + cw), float(y + ch)]))
+
+        if lcd_cands:
+            lcd_cands.sort(key=lambda it: it[0], reverse=True)
+            return lcd_cands[0][1]
 
         return None
 
@@ -472,9 +551,31 @@ class UnifiedDetector:
         if sign_box is None:
             return []
 
-        # ── Step 2: Run YOLO to get class predictions ────────────────────────
+        # ── Step 2: Run YOLO on a padded crop around small localized signs ───
+        # Because the model was trained on centered sign photos, cropping around
+        # small webcam/phone-screen detections dramatically improves accuracy.
+        # Full-frame dataset uploads (where the sign already spans a large share
+        # of the frame) run directly on the original unpadded image so interior
+        # warning-sign geometry is preserved.
+        sx1, sy1, sx2, sy2 = [int(v) for v in sign_box]
+        sb_w, sb_h = max(1, sx2 - sx1), max(1, sy2 - sy1)
+        box_area_ratio = (sb_w * sb_h) / float(max(1, im_w * im_h))
+        max_dim_ratio = max(sb_w / float(max(1, im_w)), sb_h / float(max(1, im_h)))
+
+        if box_area_ratio < 0.16 and max_dim_ratio < 0.50:
+            pad_x, pad_y = int(sb_w * 0.35), int(sb_h * 0.35)
+            cx1 = max(0, sx1 - pad_x)
+            cy1 = max(0, sy1 - pad_y)
+            cx2 = min(im_w, sx2 + pad_x)
+            cy2 = min(im_h, sy2 + pad_y)
+            infer_np = img_np[cy1:cy2, cx1:cx2]
+            infer_image = Image.fromarray(infer_np)
+        else:
+            infer_np = img_np
+            infer_image = image
+
         results = self.real_model.predict(
-            source=image,
+            source=infer_image,
             conf=conf_threshold,
             iou=iou_threshold,
             verbose=False,
@@ -547,9 +648,9 @@ class UnifiedDetector:
                 # - Hollow central area (convex hull solidity between 0.18 and 0.38)
                 # - Square/wide curve aspect ratio (0.80 to 1.60)
                 if canonical_id in (5, 6):
-                    ch, cw = img_np.shape[:2]
-                    # Check the sign region in the image center
-                    center_crop = img_np[int(ch*0.20):int(ch*0.80), int(cw*0.20):int(cw*0.80)]
+                    ch, cw = infer_np.shape[:2]
+                    # Check the sign region in the inferred crop center
+                    center_crop = infer_np[int(ch*0.20):int(ch*0.80), int(cw*0.20):int(cw*0.80)]
                     if center_crop.size > 0:
                         gray_c = cv2.cvtColor(center_crop, cv2.COLOR_RGB2GRAY)
                         black_m = (gray_c < 85).astype(np.uint8) * 255
@@ -580,6 +681,13 @@ class UnifiedDetector:
                     distance_estimate="near" if actual_bw > 120 else ("medium" if actual_bw > 60 else "far")
                 ))
                 det_id += 1
+
+        # Keep only the highest-confidence detection for this localized sign_box
+        # (prevents duplicate overlapping boxes with conflicting classes on one sign)
+        if len(detections) > 1:
+            detections.sort(key=lambda d: d.confidence, reverse=True)
+            detections = [detections[0]]
+            detections[0].id = 0
 
         return detections
 
